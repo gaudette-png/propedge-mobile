@@ -103,6 +103,7 @@ footer a { color: var(--accent); }
     <div class="notice" id="sswarn" hidden></div>
     <button id="scan">Scan games</button>
     <label class="opts"><input type="checkbox" id="lines" checked> Pick6 live lines (about 5 Odds API credits per close game)</label>
+    <label class="opts"><input type="checkbox" id="late"> Show 2nd-half games (current stats, no Bet)</label>
     <details id="settings">
       <summary>Settings</summary>
       <div class="keyrow"><label for="key">Odds API key (kept on this phone only)<input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="Paste key"></label></div>
@@ -116,7 +117,7 @@ footer a { color: var(--accent); }
   </section>
 
   <div id="results" style="display:grid;gap:12px">
-    <section class="card"><p class="muted" style="margin:0">Tap <b>Scan games</b> when a game hits halftime. Games already in the 3rd quarter are scanned too and marked; the rest of tonight's slate is listed with tip times.</p></section>
+    <section class="card"><p class="muted" style="margin:0">Tap <b>Scan games</b> when a game is at halftime or has 3:00 or less left in the 2nd quarter. Games in the 2nd half are only listed unless you tick <b>Show 2nd-half games</b>. The rest of tonight's slate is listed with tip times.</p></section>
   </div>
 
   <details class="card">
@@ -125,7 +126,7 @@ footer a { color: var(--accent); }
       <p><b>Fair</b>: expected finish with a normal-rate 2nd half. HOT plays finish above it about half the time.</p>
       <p><b>Over ≤</b>: bet the Over only if the live line is at or below this. HOT = Fair − 1 (Over hit ~68% singles / 63% combos); COLD = Fair − 2 (~63%).</p>
       <p><b>Live</b>: Pick6's live line (one number = both sides; blank = not posted, check the app). Pick6 posts no live Rebounds or PRA, and combos are More-only.</p>
-      <p><b>Bet</b>: study hit rate for the better side at that line, halftime only. ✅ at 60%+, highlighted green.</p>
+      <p><b>Bet</b>: study hit rate for the better side at that line, at the half or with 3:00 or less left in the 2nd (not in the 2nd half). ✅ at 60%+, highlighted green.</p>
       <p><b>Players</b> are sorted by 1H minutes ÷ projected minutes: 55–60% (best), 50–55%, 60%+, under 50%. 3+ fouls sort last.</p>
     </div>
   </details>
@@ -133,7 +134,7 @@ footer a { color: var(--accent); }
   <footer class="muted"><a href="#demo" id="demolink">Demo on last night</a> · <a href="test.html">Connection test</a> · <a href="../">PropEdge Mobile</a></footer>
 </main>
 
-<script src="logic.js"></script>
+<script src="logic.js?v=1.9"></script>
 <script>
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
 const ODDS = 'https://api.the-odds-api.com/v4/sports/basketball_nba';
@@ -297,13 +298,14 @@ function renderList(players, kind, withLines) {
   return frag;
 }
 
-function gameCard(g, box, late, demo) {
+function gameCard(g, box, late, demo, near) {
   const card = el('section', 'card game');
   const a = box.teamPts[g.away] || 0, h = box.teamPts[g.home] || 0;
   const bar = el('div', 'bar');
   bar.append(el('h2', null, `${g.away} ${a} – ${g.home} ${h}`),
-    el('span', 'tag' + (late ? ' late' : ''), demo ? 'Demo: final' : late === 'current' ? 'Q3+: current stats' : late ? '2nd half' : 'Halftime'));
+    el('span', 'tag' + (late ? ' late' : ''), demo ? 'Demo: final' : late === 'current' ? 'Q3+: current stats' : late ? '2nd half' : near ? g.text : 'Halftime'));
   card.append(bar);
+  if (near) card.append(el('div', 'muted small', 'Half not over: stats so far. Pick6 lines can move during play.'));
   if (late) card.append(el('div', 'notice', late === 'current'
     ? '2nd half under way: these are CURRENT stats, not halftime, and lines have moved. No Bet ratings.'
     : '2nd half under way, lines have moved. No Bet ratings.'));
@@ -339,9 +341,13 @@ async function scan() {
     btn.disabled = false; btn.textContent = 'Scan games'; return;
   }
 
-  const toScan = demo ? games.filter(g => g.status === 3) : games.filter(g => g.status === 2 && HT.atOrPastHalf(g));
+  // v1.9: halftime and ≤ 3:00 left in the 2nd are scanned (with Bet); 2nd-half games only when ticked
+  const phase = new Map(games.map(g => [g, demo ? null : HT.halfPhase(g)]));
+  const scanPhases = $('late').checked ? ['half', 'near', '2h'] : ['half', 'near'];
+  const toScan = demo ? games.filter(g => g.status === 3) : games.filter(g => scanPhases.includes(phase.get(g)));
   for (const g of toScan) {
-    let late = !demo && !g.text.toLowerCase().includes('half');
+    let late = phase.get(g) === '2h';
+    const near = phase.get(g) === 'near';
     let box;
     try {
       box = HT.boxFromSummary((await getJSON(`${ESPN}/summary?event=${g.id}`)).data);
@@ -359,7 +365,7 @@ async function scan() {
       out.append(c); continue;
     }
 
-    const card = gameCard(g, box, late, demo);
+    const card = gameCard(g, box, late, demo, near);
     const { hot, cold, raw } = HT.evaluate(box.players, ss, rl);
     let lines = null;
     if (wantLines && (hot.length || cold.length)) {
@@ -387,12 +393,13 @@ async function scan() {
   const slate = el('section', 'card');
   if (!games.length) slate.append(el('div', 'skip', 'No NBA games today.'));
   else {
-    if (!toScan.length) slate.append(el('div', null, 'No games at halftime right now.'));
+    if (!toScan.length) slate.append(el('div', null, `No games at halftime or within ${HT.NEAR_HALF_SECONDS / 60}:00 of it right now.`));
     if (rest.length) {
       slate.append(el('div', 'muted small', `Other games · ${etTime()} ET`));
       const grid = el('div', 'slate');
       for (const g of rest) grid.append(el('span', null, g.label), el('span', 'muted', g.text));
       slate.append(grid);
+      if (rest.some(g => phase.get(g) === '2h')) slate.append(el('div', 'muted small', "2nd-half games aren't scanned. Tick Show 2nd-half games to see them."));
     }
   }
   if (odds.games) slate.append(el('div', 'muted small', `Pick6 live lines: ${odds.games} game(s), ${odds.credits} credits used, ${odds.remaining} left this month`));

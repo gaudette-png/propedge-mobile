@@ -1,10 +1,10 @@
 // =============================================================================
 // halftime/logic.js — NBA halftime scanner rules, ported from PropEdge
-// halftime_nba.py v1.8. Pure functions only (no page, no network) so the same
+// halftime_nba.py v1.9. Pure functions only (no page, no network) so the same
 // games can be checked against the Python version.
 //
 // KEEP IN SYNC with halftime_nba.py: thresholds, STATS, HIT_RATE, Fair
-// (second_half_minutes / stat_rows), player_rank, live_cols.
+// (second_half_minutes / stat_rows), player_rank, live_cols, half_phase.
 // =============================================================================
 
 const HT = (() => {
@@ -13,6 +13,7 @@ const HT = (() => {
     hotPct: 55,        // stands out = 1H stat >= this % of full-game projection
     coldPct: 35,       // cold start = 1H stat <= this % of projection
   };
+  const NEAR_HALF_SECONDS = 180;   // 2nd quarter with this little left is scanned like halftime (v1.9)
   const FOUL_FLAG = 3;
   const MIN_SS_MINUTES = 12;
   const MAX_STATS_SHOWN = 2;
@@ -135,6 +136,7 @@ const HT = (() => {
       const st = e.status || {}, type = st.type || {};
       const g = { id: e.id, away: tri(away.team.abbreviation), home: tri(home.team.abbreviation),
         period: st.period || 0, state: type.name || '', detail: type.shortDetail || '',
+        clock: clockSeconds(st.clock ?? st.displayClock),
         awayPts: +away.score || 0, homePts: +home.score || 0, start: e.date };
       g.label = `${g.away} @ ${g.home}`;
       if (g.state === 'STATUS_HALFTIME') { g.status = 2; g.text = 'Halftime'; }
@@ -145,14 +147,30 @@ const HT = (() => {
     });
   }
 
-  // True once the 1st half is over (halftime, or later)
-  function atOrPastHalf(g) {
-    if (g.status === 3) return true;
-    if (g.status !== 2) return false;
+  // Seconds left in the period from ESPN's number or '2:45' / '45.3'; null if unreadable
+  function clockSeconds(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    const s = String(v ?? '').trim();
+    let m = s.match(/^(\d+):(\d+(?:\.\d+)?)$/);
+    if (m) return +m[1] * 60 + +m[2];
+    m = s.match(/^\d+(?:\.\d+)?$/);
+    return m ? +s : null;
+  }
+
+  // Where a live game is relative to the half (v1.9), same as half_phase():
+  // 'half' at halftime / end of 2nd; 'near' 2nd quarter with NEAR_HALF_SECONDS
+  // or less left (scanned like halftime); '2h' 3rd quarter or later (only when
+  // the page's "Show 2nd-half games" box is ticked); null otherwise.
+  function halfPhase(g) {
+    if (g.status !== 2) return null;
     const t = g.text.toLowerCase();
-    if (t.includes('half')) return true;
-    if (g.period >= 3) return true;
-    return g.period === 2 && t.startsWith('end');
+    if (t.includes('half') || (g.period === 2 && t.startsWith('end'))) return 'half';
+    if (g.period >= 3) return '2h';
+    if (g.period === 2 && g.clock !== null && g.clock !== undefined) {
+      if (g.clock <= 0) return 'half';
+      if (g.clock <= NEAR_HALF_SECONDS) return 'near';
+    }
+    return null;
   }
 
   // ESPN summary → {players, teamPts}
@@ -330,7 +348,8 @@ const HT = (() => {
   }
 
   return { RULES, HOT_CUSHION, COLD_CUSHION, LIVE_MIN_HIT, PICK6_MARKETS, TEAM_TRI, MIN_SS_MINUTES,
-    normalizeName, parseCSV, sabersimFromCSV, mergeSabersim, gamesFromScoreboard, atOrPastHalf,
+    NEAR_HALF_SECONDS, normalizeName, parseCSV, sabersimFromCSV, mergeSabersim, gamesFromScoreboard,
+    clockSeconds, halfPhase,
     boxFromSummary, pick6Lines, hitRate, liveCols, statRows, evaluate, buildList };
 })();
 
