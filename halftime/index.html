@@ -267,7 +267,9 @@ function renderList(players, kind, withLines) {
   frag.append(head);
   const wrap = el('div', 'tablewrap'), table = el('table');
   const thead = el('tr');
-  const cols = kind === 'RAW' ? ['Stat', '1H'] : ['Stat', '1H', 'Proj', 'Fair', 'Over ≤'].concat(withLines ? ['Live', 'Bet'] : []);
+  // Live sits right after 1H (v1.10); Bet stays last
+  const cols = kind === 'RAW' ? ['Stat', '1H']
+    : ['Stat', '1H', ...(withLines ? ['Live'] : []), 'Proj', 'Fair', 'Over ≤', ...(withLines ? ['Bet'] : [])];
   cols.forEach(c => thead.append(el('th', null, c)));
   table.append(thead);
   const ncol = cols.length;
@@ -285,11 +287,9 @@ function renderList(players, kind, withLines) {
       const row = el('tr', r.ok ? 'yes' : '');
       row.append(el('td', null, STAT_SHORT[r.stat] || r.stat), el('td', null, r.h1));
       if (kind !== 'RAW') {
+        if (withLines) row.append(el('td', 'live' + (r.live ? ' has' : ''), r.live || '–'));
         row.append(el('td', null, r.proj.toFixed(1)), el('td', null, r.fair.toFixed(1)), el('td', 'over', r.over.toFixed(1)));
-        if (withLines) {
-          row.append(el('td', 'live' + (r.live ? ' has' : ''), r.live || '–'));
-          row.append(el('td', 'bet' + (r.ok ? ' ok' : ''), r.rate === null ? '' : `${r.ok ? '✅ ' : ''}${r.side} ${r.rate}%`));
-        }
+        if (withLines) row.append(el('td', 'bet' + (r.ok ? ' ok' : ''), r.rate === null ? '' : `${r.ok ? '✅ ' : ''}${r.side} ${r.rate}%`));
       }
       table.append(row);
     }
