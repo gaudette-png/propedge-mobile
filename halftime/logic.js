@@ -1,6 +1,6 @@
 // =============================================================================
 // halftime/logic.js — NBA halftime scanner rules, ported from PropEdge
-// halftime_nba.py v1.9. Pure functions only (no page, no network) so the same
+// halftime_nba.py v1.11. Pure functions only (no page, no network) so the same
 // games can be checked against the Python version.
 //
 // KEEP IN SYNC with halftime_nba.py: thresholds, STATS, HIT_RATE, Fair
@@ -194,7 +194,7 @@ const HT = (() => {
           const [tpm, tpa] = split(st['threePointFieldGoalsMade-threePointFieldGoalsAttempted']);
           players.push({ name: (a.athlete || {}).displayName || '', team: t, min: mins,
             PTS: int(st.points), REB: int(st.rebounds), AST: int(st.assists), FG3M: tpm,
-            PF: int(st.fouls), FGM: fgm, FGA: fga, FG3A: tpa });
+            PF: int(st.fouls), FGM: fgm, FGA: fga, FG3A: tpa, starter: !!a.starter });
         }
       }
     }
@@ -342,8 +342,8 @@ const HT = (() => {
           }
           return out;
         });
-      return { n: i + 1, name: p.name, team: p.team, min: p.min, ssMin: isNum(ssMin) ? ssMin : null,
-        share, fgm: p.FGM, fga: p.FGA, pf: p.PF, fouls: p.PF >= FOUL_FLAG, plays };
+      return { n: i + 1, name: p.name, team: p.team, starter: !!p.starter, min: p.min,
+        ssMin: isNum(ssMin) ? ssMin : null, share, fgm: p.FGM, fga: p.FGA, pf: p.PF, fouls: p.PF >= FOUL_FLAG, plays };
     });
   }
 

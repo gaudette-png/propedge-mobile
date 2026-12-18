@@ -67,8 +67,12 @@ td:first-child { text-align: left; }
 tr.player td { text-align: left; padding-top: 9px; font-family: var(--sans); font-size: 0.85rem; white-space: normal; }
 tr.player:first-child td { padding-top: 3px; }
 tr.player b { font-weight: 600; }
-tr.player .meta { color: var(--muted); font-size: 0.78rem; }
+tr.player .meta { color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
 tr.player .foul { color: var(--bad); font-weight: 600; }
+/* Starter / Bench (from ESPN's box score) and the minutes sit right after the name (v1.11) */
+.role { font: 600 0.66rem var(--mono); letter-spacing: 0.05em; text-transform: uppercase; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--muted); color: var(--muted); white-space: nowrap; }
+.role.S { background: var(--fg); border-color: var(--fg); color: var(--card); }
+tr.player .mins { font-weight: 600; white-space: nowrap; }
 td.over { font-weight: 600; }
 tr.yes td { background: var(--ok-bg); }
 tr.yes td:first-child { border-radius: 6px 0 0 6px; }
@@ -127,6 +131,7 @@ footer a { color: var(--accent); }
       <p><b>Over ≤</b>: bet the Over only if the live line is at or below this. HOT = Fair − 1 (Over hit ~68% singles / 63% combos); COLD = Fair − 2 (~63%).</p>
       <p><b>Live</b>: Pick6's live line (one number = both sides; blank = not posted, check the app). Pick6 posts no live Rebounds or PRA, and combos are More-only.</p>
       <p><b>Bet</b>: study hit rate for the better side at that line, at the half or with 3:00 or less left in the 2nd (not in the 2nd half). ✅ at 60%+, highlighted green.</p>
+      <p><b>Starter / Bench</b>: who started tonight, from the box score. Next to it, 1H minutes / projected minutes and the share.</p>
       <p><b>Players</b> are sorted by 1H minutes ÷ projected minutes: 55–60% (best), 50–55%, 60%+, under 50%. 3+ fouls sort last.</p>
     </div>
   </details>
@@ -134,7 +139,7 @@ footer a { color: var(--accent); }
   <footer class="muted"><a href="#demo" id="demolink">Demo on last night</a> · <a href="test.html">Connection test</a> · <a href="../">PropEdge Mobile</a></footer>
 </main>
 
-<script src="logic.js?v=1.9"></script>
+<script src="logic.js?v=1.11"></script>
 <script>
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
 const ODDS = 'https://api.the-odds-api.com/v4/sports/basketball_nba';
@@ -276,11 +281,12 @@ function renderList(players, kind, withLines) {
   for (const pl of players) {
     const tr = el('tr', 'player'), td = el('td');
     td.colSpan = ncol;
-    td.append(el('b', null, `${pl.n}. ${pl.name}`), document.createTextNode(' '));
-    const meta = [pl.team];
-    if (pl.share !== null) meta.push(`Min ${Math.round(pl.share * 100)}%`);
-    meta.push(`FG ${pl.fgm}-${pl.fga}`, pl.ssMin !== null ? `${Math.round(pl.min)}/${Math.round(pl.ssMin)} min` : `${Math.round(pl.min)} min`);
-    td.append(el('span', 'meta', meta.join(' · ')));
+    td.append(el('b', null, `${pl.n}. ${pl.name}`), document.createTextNode(' '),
+      el('span', `role ${pl.starter ? 'S' : 'B'}`, pl.starter ? 'Starter' : 'Bench'), document.createTextNode(' '));
+    const mins = (pl.ssMin !== null ? `${Math.round(pl.min)}/${Math.round(pl.ssMin)} min` : `${Math.round(pl.min)} min`)
+      + (pl.share !== null ? ` · ${Math.round(pl.share * 100)}%` : '');
+    td.append(el('span', 'mins', mins), document.createTextNode(' '));
+    td.append(el('span', 'meta', [pl.team, `FG ${pl.fgm}-${pl.fga}`].join(' · ')));
     if (pl.fouls) td.append(document.createTextNode(' '), el('span', 'foul', `${pl.pf} PF ⚠️`));
     tr.append(td); table.append(tr);
     for (const r of pl.plays) {
