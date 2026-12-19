@@ -35,6 +35,7 @@ h1 { font-size: 1.3rem; margin: 0; }
 .bar > div { min-width: 0; }
 .ssname { font: 600 0.85rem var(--mono); overflow-wrap: anywhere; }
 button, .filebtn { font: 600 0.95rem var(--sans); background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 12px 14px; cursor: pointer; text-align: center; white-space: nowrap; }
+[hidden] { display: none !important; }
 .filebtn.secondary, button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); padding: 8px 12px; }
 button:disabled { opacity: 0.6; }
 button:focus-visible, input:focus-visible, .filebtn:focus-within, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -84,8 +85,19 @@ td.live.has { color: var(--fg); }
 .slate { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; font: 0.85rem var(--mono); }
 .legend { font-size: 0.82rem; color: var(--muted); display: grid; gap: 6px; }
 .legend p { margin: 0; }
+#results { display: grid; gap: 12px; min-width: 0; }
 footer { text-align: center; font-size: 0.8rem; }
 footer a { color: var(--accent); }
+/* A computer screen: controls stay narrow, games sit two across */
+@media (min-width: 1000px) {
+  main { max-width: 1240px; }
+  main > :not(#results) { width: 100%; max-width: 620px; box-sizing: border-box; justify-self: center; }
+  #results { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  #results > :not(.game) { grid-column: 1 / -1; width: 100%; max-width: 620px; box-sizing: border-box; justify-self: center; }
+  table { font-size: 0.9rem; }
+  th { font-size: 0.75rem; }
+  tr.player td { font-size: 0.95rem; }
+}
 </style>
 </head>
 <body>
@@ -102,7 +114,7 @@ footer a { color: var(--accent); }
         <div class="ssname" id="ssname">None loaded</div>
         <div class="muted small" id="ssinfo"></div>
       </div>
-      <label class="filebtn secondary" for="csv">Load<input type="file" id="csv" accept=".csv,text/csv" multiple></label>
+      <label class="filebtn secondary" for="csv" id="loadbtn">Load<input type="file" id="csv" accept=".csv,text/csv" multiple></label>
     </div>
     <div class="notice" id="sswarn" hidden></div>
     <button id="scan">Scan games</button>
@@ -110,13 +122,13 @@ footer a { color: var(--accent); }
     <label class="opts"><input type="checkbox" id="late"> Show 2nd-half games (current stats, no Bet)</label>
     <details id="settings">
       <summary>Settings</summary>
-      <div class="keyrow"><label for="key">Odds API key (kept on this phone only)<input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="Paste key"></label></div>
+      <div class="keyrow" id="keyrow"><label for="key">Odds API key (kept on this phone only)<input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="Paste key"></label></div>
       <div class="settings">
         <label for="margin">Close game ≤<input type="number" id="margin" inputmode="numeric" min="0"></label>
         <label for="hotpct">Hot ≥ % of proj<input type="number" id="hotpct" inputmode="numeric" min="0"></label>
         <label for="coldpct">Cold ≤ % of proj<input type="number" id="coldpct" inputmode="numeric" min="0"></label>
       </div>
-      <p class="muted small" style="margin:8px 0 0">Defaults 10 / 55 / 35, same as the Mac scanner. Tip: pick all of tonight's SaberSim files at once (Main, Night, After-Hours); the newest file wins for each player.</p>
+      <p class="muted small" id="settingsnote" style="margin:8px 0 0">Defaults 10 / 55 / 35, same as the Mac scanner. Tip: pick all of tonight's SaberSim files at once (Main, Night, After-Hours); the newest file wins for each player.</p>
     </details>
   </section>
 
@@ -131,30 +143,34 @@ footer a { color: var(--accent); }
     <div class="muted small" id="loghelp">AirDrop it to the Mac, then run grade_halftime_nba.py there.</div>
   </section>
 
-  <div id="results" style="display:grid;gap:12px">
+  <div id="results">
     <section class="card"><p class="muted" style="margin:0">Tap <b>Scan games</b> when a game is at halftime or has 3:00 or less left in the 2nd quarter. Games in the 2nd half are only listed unless you tick <b>Show 2nd-half games</b>. The rest of tonight's slate is listed with tip times.</p></section>
   </div>
 
   <details class="card">
     <summary>How to read it</summary>
     <div class="legend">
-      <p><b>Fair</b>: expected finish with a normal-rate 2nd half. HOT plays finish above it about half the time.</p>
-      <p><b>Over ≤</b>: bet the Over only if the live line is at or below this. HOT = Fair − 1 (Over hit ~68% singles / 63% combos); COLD = Fair − 2 (~63%).</p>
+      <p><b>Fair</b>: expected finish, from his 1st half, SaberSim's rate and the 2nd-half minutes players like him get.</p>
+      <p><b>O ≤ / U ≥</b>: the lines where the Over, or the Under, is 60% or better. Use them for lines you read off the app.</p>
       <p><b>Live</b>: Pick6's live line (one number = both sides; blank = not posted, check the app). Pick6 posts only some players and stats live.</p>
-      <p><b>Bet</b>: study hit rate for the better side at that line, at the half or with 3:00 or less left in the 2nd (not in the 2nd half). ✅ at 60%+, highlighted green.</p>
+      <p><b>Bet</b>: chance of the better side at that line, at the half or with 3:00 or less left in the 2nd (not in the 2nd half). ✅ at 60%+, highlighted green; shown up to 90%. Not yet checked against real Pick6 lines: the line log is for that.</p>
       <p><b>Starter / Bench</b>: who started tonight, from the box score. Next to it, 1H minutes / projected minutes and the share.</p>
-      <p><b>Line log</b>: each scan saves every Pick6 line it got, blowouts and quiet games included. Send log shares the rows not sent yet as a file; AirDrop it to the Mac to be graded. Rows stay here for 7 days after you send them.</p>
-      <p><b>Players</b> are sorted by 1H minutes ÷ projected minutes: 55–60% (best), 50–55%, 60%+, under 50%. 3+ fouls sort last.</p>
+      <p id="logabout"><b>Line log</b>: each scan saves every Pick6 line it got, blowouts and quiet games included. Send log shares the rows not sent yet as a file; AirDrop it to the Mac to be graded. Rows stay here for 7 days after you send them.</p>
+      <p><b>Order</b>: players with a ✅ first, then by 1H minutes ÷ projected minutes: 55–60%, 50–55%, 60%+, under 50%. 3+ fouls go last (their Overs do worse). Each player shows two stats, the ones with a Pick6 line first.</p>
     </div>
   </details>
 
   <footer class="muted"><a href="#demo" id="demolink">Demo on last night</a> · <a href="test.html">Connection test</a> · <a href="../">PropEdge Mobile</a></footer>
 </main>
 
-<script src="logic.js?v=1.12"></script>
+<script src="logic.js?v=1.13"></script>
 <script>
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
 const ODDS = 'https://api.the-odds-api.com/v4/sports/basketball_nba';
+// On the Mac, PropEdge's halftime_web.py serves this page at this address. It supplies
+// tonight's SaberSim files and the Pick6 lines (the key stays with it) and saves the log.
+const LOCAL = ['localhost:8502', '127.0.0.1:8502'].includes(location.host);
+const LOCAL_HEADERS = { 'X-PropEdge': '1' };
 const $ = id => document.getElementById(id);
 const STAT_SHORT = { 'Points': 'Pts', 'Rebounds': 'Reb', 'Assists': 'Ast', 'Threes': '3PM', 'Pts+Rebs': 'P+R',
   'Pts+Asts': 'P+A', 'Rebs+Asts': 'R+A', 'Pts+Rebs+Asts': 'PRA' };
@@ -194,16 +210,24 @@ function loadSaved() {
   showSS();
 }
 
+// Mac: the server reads Downloads, so a newer file is picked up by the next scan
+async function loadLocalSS() {
+  const { data } = await getJSON('/local/sabersim', LOCAL_HEADERS);
+  ssFiles = data.files.map(f => ({ name: f.name, modified: f.modified, players: HT.sabersimFromCSV(f.text) })).filter(f => f.players);
+  ss = HT.mergeSabersim(ssFiles);
+  showSS();
+}
+
 function showSS() {
   const n = Object.keys(ss).length;
-  $('ssname').textContent = ssFiles.length ? ssFiles.map(f => f.name).join(', ') : 'None loaded';
+  $('ssname').textContent = ssFiles.length ? ssFiles.map(f => f.name).join(', ') : LOCAL ? 'No NBA_ file in Downloads' : 'None loaded';
   $('ssinfo').textContent = ssFiles.length ? `${n} players` : 'Without it, the scan uses raw 1H thresholds only';
   const today = etToday();
   const dated = ssFiles.filter(f => (f.name.match(/NBA_(\d{4}-\d{2}-\d{2})/) || [])[1] === today);
   const warn = $('sswarn');
   if (ssFiles.length && !dated.length) {
     const d = (ssFiles[0].name.match(/NBA_(\d{4}-\d{2}-\d{2})/) || [])[1];
-    warn.textContent = d ? `This is ${d}'s SaberSim, not tonight's (${today}). Load tonight's file.` : `Can't tell this file's date. Make sure it's tonight's slate.`;
+    warn.textContent = d ? `This is ${d}'s SaberSim, not tonight's (${today}). ${LOCAL ? 'Download' : 'Load'} tonight's file.` : `Can't tell this file's date. Make sure it's tonight's slate.`;
     warn.hidden = false;
   } else warn.hidden = true;
 }
@@ -247,10 +271,11 @@ function initSettings() {
 }
 
 // ------------------------------------------------------------------ network
-async function getJSON(url) {
-  const r = await fetch(url, { cache: 'no-store' });
+async function getJSON(url, headers) {
+  const r = await fetch(url, { cache: 'no-store', headers });
   if (!r.ok) {
-    const err = new Error(r.status === 401 ? 'Odds API key rejected' : r.status === 429 ? 'Odds API rate limit / out of credits' : `HTTP ${r.status}`);
+    const said = headers === LOCAL_HEADERS && r.status >= 500 ? (await r.json().catch(() => ({}))).error : null;
+    const err = new Error(said ? said : r.status === 401 ? 'Odds API key rejected' : r.status === 429 ? 'Odds API rate limit / out of credits' : `HTTP ${r.status}`);
     err.status = r.status; throw err;
   }
   return { data: await r.json(), headers: r.headers };
@@ -260,7 +285,8 @@ let odds;   // per scan: {events, credits, remaining, games}
 async function pick6For(g) {
   const key = $('key').value.trim();
   if (!odds.events) {
-    const { data } = await getJSON(`${ODDS}/events?apiKey=${encodeURIComponent(key)}`);
+    const { data } = LOCAL ? await getJSON('/local/odds/events', LOCAL_HEADERS)
+      : await getJSON(`${ODDS}/events?apiKey=${encodeURIComponent(key)}`);
     odds.events = {};
     for (const e of data) odds.events[`${HT.TEAM_TRI[e.away_team]}@${HT.TEAM_TRI[e.home_team]}`] = e.id;
   }
@@ -268,7 +294,8 @@ async function pick6For(g) {
   if (!eid) throw new Error('game not in the Odds API events list');
   const q = new URLSearchParams({ apiKey: key, regions: 'us_dfs', bookmakers: 'pick6',
     markets: Object.keys(HT.PICK6_MARKETS).join(','), oddsFormat: 'american', includeMultipliers: 'true' });
-  const { data, headers } = await getJSON(`${ODDS}/events/${eid}/odds?${q}`);
+  const { data, headers } = LOCAL ? await getJSON(`/local/odds/lines?event=${eid}`, LOCAL_HEADERS)
+    : await getJSON(`${ODDS}/events/${eid}/odds?${q}`);
   odds.credits += parseInt(headers.get('x-requests-last'), 10) || 0;
   odds.remaining = headers.get('x-requests-remaining');
   odds.games += 1;
@@ -276,7 +303,9 @@ async function pick6For(g) {
 }
 
 // ------------------------------------------------------------------ line log (v1.12)
-// ht_log = [{id, date, sent: ms or null, rows: [[LOG_COLS values]]}], one entry per game scanned.
+// ht_log = [{id, date, scan, sent: ms or null, rows: [[LOG_COLS values]]}], one entry per
+// game scanned (scan = when that scan started, HH-MM-SS). On the Mac each entry goes to
+// halftime_web.py right away; one that couldn't be saved stays unsent and is retried.
 // Unsent entries stay until they're shared; sent ones for LOG_KEEP_DAYS more, so a
 // missed AirDrop can be sent again. The file name can't start with NBA_: the Mac
 // reads NBA_*.csv in Downloads as SaberSim files.
@@ -295,18 +324,31 @@ function writeLog(log) {
   showLog();
   return ok;
 }
-function addToLog(date, rows) {
+function addToLog(date, scan, rows) {
   if (!rows.length) return true;
   const log = readLog();
-  log.push({ id: `${Date.now()}-${log.length}`, date, sent: null, rows });
+  log.push({ id: `${Date.now()}-${log.length}`, date, scan, sent: null, rows });
   return writeLog(log);
+}
+// Mac: hand every unsent entry to the server. Returns {rows, file} saved, or throws.
+async function saveLocalLog() {
+  let rows = 0, file = '';
+  for (const e of readLog().filter(x => !x.sent)) {
+    const r = await fetch('/local/log', { method: 'POST', headers: { ...LOCAL_HEADERS, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: e.date, scan: e.scan, rows: e.rows }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    rows += e.rows.length; file = j.file;
+    writeLog(readLog().map(x => x.id === e.id ? { ...x, sent: Date.now() } : x));
+  }
+  return { rows, file };
 }
 const rowCount = entries => entries.reduce((n, e) => n + e.rows.length, 0);
 
 function showLog() {
   const log = readLog(), unsent = log.filter(e => !e.sent);
-  $('logcard').hidden = !log.length;
-  if (!log.length) return;
+  $('logcard').hidden = LOCAL ? !unsent.length : !log.length;   // the Mac saves by itself
+  if ($('logcard').hidden) return;
   const n = rowCount(unsent.length ? unsent : log);
   $('loginfo').textContent = unsent.length ? `${n} rows not sent yet` : `All sent · ${n} rows kept ${LOG_KEEP_DAYS} days`;
   $('sendlog').textContent = unsent.length ? 'Send log' : 'Send again';
@@ -345,13 +387,13 @@ function renderList(players, kind, withLines) {
   const frag = document.createDocumentFragment();
   const head = el('div', 'listhead');
   head.append(el('span', `chip ${kind}`, kind === 'RAW' ? 'RAW 1H (no SaberSim)' : kind),
-    el('span', 'muted small', kind === 'HOT' ? 'Over ≤ Fair − 1' : kind === 'COLD' ? 'cold start · Over ≤ Fair − 2' : ''));
+    el('span', 'muted small', kind === 'HOT' ? 'well ahead of projection' : kind === 'COLD' ? 'well behind projection' : ''));
   frag.append(head);
   const wrap = el('div', 'tablewrap'), table = el('table');
   const thead = el('tr');
   // Live sits right after 1H (v1.10); Bet stays last
   const cols = kind === 'RAW' ? ['Stat', '1H']
-    : ['Stat', '1H', ...(withLines ? ['Live'] : []), 'Proj', 'Fair', 'Over ≤', ...(withLines ? ['Bet'] : [])];
+    : ['Stat', '1H', ...(withLines ? ['Live'] : []), 'Proj', 'Fair', 'O ≤', 'U ≥', ...(withLines ? ['Bet'] : [])];
   cols.forEach(c => thead.append(el('th', null, c)));
   table.append(thead);
   const ncol = cols.length;
@@ -371,7 +413,7 @@ function renderList(players, kind, withLines) {
       row.append(el('td', null, STAT_SHORT[r.stat] || r.stat), el('td', null, r.h1));
       if (kind !== 'RAW') {
         if (withLines) row.append(el('td', 'live' + (r.live ? ' has' : ''), r.live || '–'));
-        row.append(el('td', null, r.proj.toFixed(1)), el('td', null, r.fair.toFixed(1)), el('td', 'over', r.over.toFixed(1)));
+        row.append(el('td', null, r.proj.toFixed(1)), el('td', null, r.fair.toFixed(1)), el('td', 'over', r.over === null ? '–' : r.over.toFixed(1)), el('td', 'over', r.under.toFixed(1)));
         if (withLines) row.append(el('td', 'bet' + (r.ok ? ' ok' : ''), r.rate === null ? '' : `${r.ok ? '✅ ' : ''}${r.side} ${r.rate}%`));
       }
       table.append(row);
@@ -402,7 +444,12 @@ async function scan() {
   out.replaceChildren();
   const rl = rules();
   const demo = location.hash === '#demo';
-  const wantLines = !demo && $('lines').checked && $('key').value.trim() && Object.keys(ss).length;
+  const scanAt = etStamp().slice(11).replaceAll(':', '-');
+  let logged = null, logError = '';   // Mac: rows saved by this scan
+  if (LOCAL && !demo) {
+    try { await loadLocalSS(); } catch (e) { out.append(el('div', 'notice bad', `Couldn't read the SaberSim file (${e.message}). Is the PropEdge Halftime window still open?`)); }
+  }
+  const wantLines = !demo && $('lines').checked && (LOCAL || $('key').value.trim()) && Object.keys(ss).length;
   odds = { events: null, credits: 0, remaining: null, games: 0 };
   let today = etToday();
   if (demo) {
@@ -412,7 +459,7 @@ async function scan() {
   }
   $('stamp').textContent = `${today.slice(5).replace('-', '/')} · scanned ${etTime()} ET`;
 
-  if ($('lines').checked && !$('key').value.trim()) {
+  if ($('lines').checked && !LOCAL && !$('key').value.trim()) {
     out.append(el('div', 'notice', 'Pick6 lines are on but no Odds API key is saved. Add it under Settings.'));
   }
 
@@ -445,7 +492,7 @@ async function scan() {
     const blowout = margin > rl.margin;
     const card = blowout ? el('section', 'card') : gameCard(g, box, late, demo, near);
     if (blowout) card.append(el('div', 'skip', `${g.away} ${a} – ${g.home} ${h} · margin ${margin} · skipped (blowout, starters may sit)`));
-    const { hot, cold, raw } = HT.evaluate(box.players, ss, rl);
+    const { hot, cold, raw } = HT.evaluate(box.players, ss, rl, HT.gameElapsed(g, near, late === 'current'));
 
     // Lines: every game at (or near) the half, for the log (v1.12). 2nd-half games
     // get them only to show next to HOT/COLD plays, as before.
@@ -475,10 +522,13 @@ async function scan() {
       if (cold.length) show(cold, 'COLD');
     }
     if (lines && !late) {
-      const rows = HT.logRows(g, box, ss, rl, lines, shown, today, near, etStamp());
-      if (!addToLog(today, rows)) card.append(el('div', 'notice bad', "Couldn't save these lines to the log: this browser's storage is full or blocked."));
+      const rows = HT.logRows(g, box, ss, rl, lines, shown, today, near, etStamp(), LOCAL ? 'mac' : 'phone');
+      if (!addToLog(today, scanAt, rows)) card.append(el('div', 'notice bad', "Couldn't save these lines to the log: this browser's storage is full or blocked."));
     }
     out.append(card);
+  }
+  if (LOCAL && readLog().some(e => !e.sent)) {
+    try { logged = await saveLocalLog(); } catch (e) { logError = e.message; }
   }
 
   const rest = games.filter(g => !toScan.includes(g));
@@ -495,6 +545,8 @@ async function scan() {
     }
   }
   if (odds.games) slate.append(el('div', 'muted small', `Pick6 live lines: ${odds.games} game(s), ${odds.credits} credits used, ${odds.remaining} left this month`));
+  if (logged) slate.append(el('div', 'muted small', `Line log: ${logged.rows} rows saved to ${logged.file}`));
+  if (logError) slate.append(el('div', 'notice bad', `Couldn't save the line log (${logError}). The rows are kept in this browser and saved on the next scan.`));
   out.append(slate);
 
   btn.disabled = false; btn.textContent = 'Scan again';
@@ -504,7 +556,15 @@ $('scan').addEventListener('click', scan);
 window.addEventListener('hashchange', () => { if (location.hash === '#demo') scan(); });
 if (location.hash === '#demo') scan();
 initSettings();
-loadSaved();
+if (LOCAL) {
+  for (const id of ['loadbtn', 'keyrow']) $(id).hidden = true;
+  $('settingsnote').textContent = 'Defaults 10 / 55 / 35. SaberSim files are read from Downloads on every scan, and the newest file wins for each player.';
+  $('loghelp').textContent = 'These are saved to the project folder on the next scan.';
+  $('sendlog').hidden = true;
+  $('logabout').replaceChildren(el('b', '', 'Line log'), ': each scan saves every Pick6 line it got, blowouts and quiet games included, to a HalftimeLog_mac file in the project folder. Nothing to send.');
+  $('ssname').textContent = 'Reading Downloads… (if macOS asks to allow it, click Allow)';
+  loadLocalSS().catch(e => { $('ssname').textContent = `Couldn't read Downloads (${e.message})`; });
+} else loadSaved();
 showLog();
 </script>
 </body>

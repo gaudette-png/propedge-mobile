@@ -1,15 +1,15 @@
 // =============================================================================
 // halftime/logic.js — NBA halftime scanner rules, ported from PropEdge
-// halftime_nba.py v1.12. Pure functions only (no page, no network) so the same
+// halftime_nba.py v1.13. Pure functions only (no page, no network) so the same
 // games can be checked against the Python version.
 //
-// KEEP IN SYNC with halftime_nba.py: thresholds, STATS, HIT_RATE, Fair
-// (second_half_minutes / stat_rows), player_rank, live_cols, half_phase, and the
+// KEEP IN SYNC with halftime_nba.py: thresholds, STATS, Fair and Bet (MIN_FIT,
+// STAT_FIT, stat_rows, over_pct, best_bet), choose_plays / player_rank, half_phase, and the
 // line log (LOG_COLS / log_rows): grade_halftime_nba.py reads both devices' files.
 // =============================================================================
 
 const HT = (() => {
-  const VERSION = '1.12';            // saved with every logged line
+  const VERSION = '1.13';            // saved with every logged line
   const RULES = {
     margin: 10,        // close game = halftime margin <= this
     hotPct: 55,        // stands out = 1H stat >= this % of full-game projection
@@ -19,9 +19,6 @@ const HT = (() => {
   const FOUL_FLAG = 3;
   const MIN_SS_MINUTES = 12;
   const MAX_STATS_SHOWN = 2;
-  const HOT_CUSHION = 1;
-  const COLD_CUSHION = 2;
-  const REM_MIN_FLOOR = 0.75;
   const COLD_MIN_SS_MINUTES = 24;
   const COLD_MIN_1H_SHARE = 0.35;
   const COLD_MIN_PROJ = { 'Points': 12, 'Rebounds': 6, 'Assists': 4, 'Pts+Rebs': 18,
@@ -46,16 +43,17 @@ const HT = (() => {
     player_points_assists: 'Pts+Asts', player_rebounds_assists: 'Rebs+Asts',
     player_points_rebounds_assists: 'Pts+Rebs+Asts',
   };
-  const LIVE_MIN_HIT = 60;
-  const HIT_RATE_CAP = 90;
-  // Study hit rates by gap = floor(Fair − line), clamped −3..3: [Over %, Under %]
-  const HIT_RATE = {
-    'HOT|single':  { '-3': [23, 77], '-2': [32, 68], '-1': [44, 56], '0': [58, 42], '1': [73, 27], '2': [83, 17], '3': [89, 11] },
-    'HOT|combo':   { '-3': [35, 65], '-2': [42, 58], '-1': [50, 50], '0': [59, 41], '1': [67, 33], '2': [75, 25], '3': [81, 19] },
-    'HOT|threes':  { '-3': [5, 95],  '-2': [13, 87], '-1': [31, 69], '0': [64, 36], '1': [96, 4],  '2': [100, 0], '3': [100, 0] },
-    'COLD|single': { '-3': [19, 81], '-2': [26, 74], '-1': [35, 65], '0': [48, 52], '1': [63, 37], '2': [75, 25], '3': [82, 18] },
-    'COLD|combo':  { '-3': [25, 75], '-2': [32, 68], '-1': [39, 61], '0': [47, 53], '1': [54, 46], '2': [62, 38], '3': [70, 30] },
+  const LIVE_MIN_HIT = 60;         // ✅ when the better side's chance is at least this (÷ the payout multiplier)
+  const HIT_RATE_CAP = 90;         // shown rates capped here
+  // Fair and Bet (v1.13), same numbers as halftime_nba.py
+  const HALF_MIN = 24;
+  const MIN_FIT = [-1.2, 0.33, 0.45];   // 2H minutes = a + b x projected + c x 1H minutes
+  const PRIOR_MIN = 200;                // SaberSim's rate counts as this many minutes next to the 1st half's
+  const STAT_FIT = {                    // stat → [scale on rate x minutes, spread: SD = spread x √expected]
+    'Points': [0.984, 1.811], 'Rebounds': [0.983, 1.184], 'Assists': [0.954, 1.144], 'Threes': [0.966, 1.064],
+    'Pts+Rebs': [0.982, 1.798], 'Pts+Asts': [0.977, 1.742], 'Rebs+Asts': [0.971, 1.229], 'Pts+Rebs+Asts': [0.977, 1.754],
   };
+  const Z_MIN_HIT = 0.2533471031357997; // normal-curve z for LIVE_MIN_HIT (60%)
   // Line log columns (v1.12), same names and order as LOG_COLS in halftime_nba.py
   const LOG_COLS = ['Date', 'Game', 'Scanned At', 'Device', 'Version', 'Phase', 'Clock',
     'Player', 'Team', 'Lead', 'Starter', 'PF', 'Min 1H', 'Proj Min',
@@ -230,26 +228,46 @@ const HT = (() => {
     return lines;
   }
 
-  function hitRate(r, line, side) {
-    const kind = r.stat === 'Threes' ? 'threes' : r.stat.includes('+') ? 'combo' : 'single';
-    const table = HIT_RATE[r.list + '|' + kind];
-    if (!table) return null;
-    const gap = Math.max(-3, Math.min(3, Math.floor(r.cool - line)));
-    return Math.min(table[String(gap)][side === 'O' ? 0 : 1], HIT_RATE_CAP);
+  // Error function from its all-positive series (exact to ~1e-15 here), to match Python's math.erf
+  function erf(x) {
+    const a = Math.abs(x);
+    if (a > 5) return Math.sign(x);
+    let term = a, sum = a;
+    for (let n = 1; n < 300 && term > sum * 1e-17; n++) { term *= 2 * a * a / (2 * n + 1); sum += term; }
+    return Math.sign(x) * 2 / Math.sqrt(Math.PI) * Math.exp(-a * a) * sum;
+  }
+
+  // Chance (%) the Over wins at this line. A whole-number line counts as half a point
+  // lower, since Pick6 ties are an Over win. null once he's passed it.
+  function overPct(r, line) {
+    const l = Number.isInteger(line) ? line - 0.5 : line;
+    if (r.h1 > l) return null;
+    return 50 * (1 + erf((r.fair - l) / r.sd / Math.SQRT2));
   }
 
   const fmtLine = v => String(+v);   // 7.5 → "7.5", 7 → "7" (Python :g)
 
-  // Better side for this HOT/COLD row at Pick6's line: {side: 'O', rate: 73} or nulls
+  // Better side for this row at Pick6's line: {side: 'O', rate, ok} or nulls.
+  // With a payout multiplier, ✅ needs LIVE_MIN_HIT ÷ multiplier.
   function bestBet(r, ln) {
-    let best = { side: null, rate: null };
+    let best = { side: null, rate: null, ok: false }, worth = 0;
     for (const side of ['O', 'U']) {
-      if (ln[side] == null) continue;
-      const rate = hitRate(r, ln[side], side);
-      if (rate !== null && (best.rate === null || rate > best.rate)) best = { side, rate };
+      const over = ln[side] != null ? overPct(r, ln[side]) : null;
+      if (over === null) continue;
+      const rate = Math.min(side === 'O' ? over : 100 - over, HIT_RATE_CAP);
+      const val = rate * (ln[side + 'M'] ?? 1);
+      if (val > worth) { best = { side, rate, ok: val >= LIVE_MIN_HIT }; worth = val; }
     }
     return best;
   }
+
+  // Highest half-point line where the Over is LIVE_MIN_HIT or better (null if he's past
+  // every such line), and the lowest where the Under is.
+  function overMax(r) {
+    const line = Math.floor(r.fair - Z_MIN_HIT * r.sd - 0.5) + 0.5;
+    return line > r.h1 ? line : null;
+  }
+  const underMin = r => Math.ceil(r.fair + Z_MIN_HIT * r.sd - 0.5) + 0.5;
 
   // Pick6's line as shown: '21.5' (both sides), 'O 7.5/U 6.5', 'O 7.5'. A payout
   // multiplier is added only when it isn't 1x: 'O 21.5 0.8x/U 21.5'.
@@ -266,18 +284,31 @@ const HT = (() => {
     if (!ln) return { live: '', side: '', rate: null, ok: false };
     const best = bestBet(r, ln);
     if (best.side === null || !flag) return { live: lineText(ln), side: '', rate: null, ok: false };
-    return { live: lineText(ln), side: best.side, rate: best.rate, ok: best.rate >= LIVE_MIN_HIT };
+    return { live: lineText(ln), side: best.side, rate: Math.floor(best.rate), ok: best.ok };   // rounded down, so 60% always has its ✅
   }
 
   // ------------------------------------------------------------ scan logic
-  function secondHalfMinutes(p, ssMin) {
-    if (!isNum(ssMin) || ssMin <= 0) return null;
-    return Math.max(ssMin - p.min, REM_MIN_FLOOR * p.min);
+  // Game minutes behind the box score: 24 at the half, less in the last 3:00 of the 2nd
+  // (near), more for a 2nd-half game's current stats.
+  function gameElapsed(g, near, current) {
+    const secs = g.clock || 0;
+    if (near) return HALF_MIN - secs / 60;
+    if (current) return Math.min(12 * g.period - secs / 60, 2 * HALF_MIN);
+    return HALF_MIN;
   }
 
-  function statRows(p, ss, rules) {
+  // Minutes he should still play, same as remaining_minutes() in halftime_nba.py
+  function remainingMinutes(mins, ssMin, elapsed = HALF_MIN) {
+    if (!isNum(ssMin) || ssMin <= 0) return null;
+    const [a, b, c] = MIN_FIT, half = mins * HALF_MIN / elapsed;
+    const second = Math.max(a + b * ssMin + c * half, 0);
+    if (elapsed <= HALF_MIN) return second + (half - mins);
+    return second * (2 * HALF_MIN - elapsed) / HALF_MIN;
+  }
+
+  function statRows(p, ss, rules, elapsed = HALF_MIN) {
     const ssMin = ss.Min;
-    const rem = secondHalfMinutes(p, ssMin);
+    const rem = remainingMinutes(p.min, ssMin, elapsed);
     const rows = [];
     for (const [stat, [boxKeys, ssCols, min1h]] of Object.entries(STATS)) {
       if (ssCols.some(c => !isNum(ss[c]))) continue;
@@ -285,18 +316,22 @@ const HT = (() => {
       if (proj <= 0) continue;
       const actual = boxKeys.reduce((a, k) => a + p[k], 0);
       const pct = actual / proj * 100;
-      const cool = actual + (rem !== null ? proj / ssMin * rem : proj / 2);
+      // Fair: 1H + expected 2nd half. The rate is SaberSim's, nudged by the 1st half.
+      const [scale, spread] = STAT_FIT[stat];
+      const more = rem !== null
+        ? Math.max(scale * ((proj / ssMin * PRIOR_MIN + actual) / (PRIOR_MIN + p.min)) * rem, 0.05)
+        : Math.max(scale * proj / 2, 0.05);
       let list = '';
       if (isNum(ssMin) && ssMin < MIN_SS_MINUTES) { /* skip */ }
       else if (actual >= min1h && pct >= rules.hotPct) list = 'HOT';
       else if (stat in COLD_MIN_PROJ && proj >= COLD_MIN_PROJ[stat] && pct <= rules.coldPct
                && isNum(ssMin) && ssMin >= COLD_MIN_SS_MINUTES && p.min >= COLD_MIN_1H_SHARE * ssMin) list = 'COLD';
-      rows.push({ p, stat, h1: actual, proj, pct, cool, ssMin, rem, list });
+      rows.push({ p, stat, h1: actual, proj, pct, fair: actual + more, sd: spread * Math.sqrt(more), ssMin, rem, list });
     }
     return rows;
   }
 
-  function evaluate(players, ss, rules) {
+  function evaluate(players, ss, rules, elapsed = HALF_MIN) {
     const hot = [], cold = [], raw = [];
     const haveSS = ss && Object.keys(ss).length > 0;
     for (const p of players) {
@@ -310,7 +345,7 @@ const HT = (() => {
       const norm = normalizeName(p.name);
       const row = ss[NAME_ALIASES[norm] || norm];
       if (!row) continue;
-      for (const r of statRows(p, row, rules)) {
+      for (const r of statRows(p, row, rules, elapsed)) {
         if (r.list === 'HOT') hot.push(r);
         else if (r.list === 'COLD') cold.push(r);
       }
@@ -322,42 +357,48 @@ const HT = (() => {
     return isNum(ssMin) && ssMin > 0 ? p.min / ssMin : null;
   }
 
-  // Players sort by 1H minutes-share tier (study beat-Fair rates):
-  // 0.55–0.60 → 0.50–0.55 → over 0.60 → under 0.50; 3+ PF last.
-  function playerRank(rs) {
-    const p = rs[0].p, share = minShare(p, rs[0].ssMin);
-    if (share === null) return [p.PF >= FOUL_FLAG ? 1 : 0, 4, -p.min];
+  // Players with a ✅ first, best Bet first; then by 1H minutes-share tier:
+  // 0.55–0.60 → 0.50–0.55 → over 0.60 → under 0.50. 3+ PF last.
+  function playerRank(rs, bets) {
+    const p = rs[0].p, fouls = p.PF >= FOUL_FLAG ? 1 : 0;
+    const ok = rs.map(r => bets.get(r)).filter(b => b.ok).map(b => b.rate);
+    if (ok.length) return [fouls, 0, 0, -Math.max(...ok)];
+    const share = minShare(p, rs[0].ssMin);
+    if (share === null) return [fouls, 1, 4, -p.min];
     const tier = share >= 0.55 && share <= 0.60 ? 0 : share >= 0.50 && share < 0.55 ? 1 : share > 0.60 ? 2 : 3;
-    return [p.PF >= FOUL_FLAG ? 1 : 0, tier, -share];
+    return [fouls, 1, tier, -share];
   }
   const cmpTuple = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] < b[i]) return -1; if (a[i] > b[i]) return 1; } return 0; };
 
   const STAT_KEYS = {
-    HOT: r => [r.stat.includes('+') ? 0 : 1, -r.pct],   // combos first, then furthest above
+    HOT: r => [r.stat.includes('+') ? 0 : 1, -r.pct],   // without a line: combos first, then furthest above
     COLD: r => [r.pct],
     RAW: r => [-r.h1],
   };
 
-  // Rows → players in display order, each with up to MAX_STATS_SHOWN plays.
-  // lines = Pick6 lines or null; flag=false → no Bet (game past halftime).
+  // Rows → players in display order, each with the stats to show: the ones with a Pick6
+  // line first (best Bet first), then by STAT_KEYS, MAX_STATS_SHOWN in all plus any
+  // further ✅. lines = Pick6 lines or null; flag=false → no Bet (game past halftime).
   function buildList(rows, kind, lines, flag) {
+    const rated = kind !== 'RAW', sk = STAT_KEYS[kind];
+    const lineOf = r => (lines && lines[normalizeName(r.p.name) + '|' + r.stat]) || null;
+    const bets = new Map(rows.map(r => [r, flag && rated && lineOf(r) ? bestBet(r, lineOf(r)) : { side: null, rate: null, ok: false }]));
     const byPlayer = new Map();
     for (const r of rows) {
       if (!byPlayer.has(r.p.name)) byPlayer.set(r.p.name, []);
       byPlayer.get(r.p.name).push(r);
     }
-    const order = [...byPlayer.values()].map(rs => ({ rs, key: playerRank(rs) }))
+    const order = [...byPlayer.values()].map(rs => ({ rs, key: playerRank(rs, bets) }))
       .sort((a, b) => cmpTuple(a.key, b.key)).map(x => x.rs);
-    const cushion = kind === 'HOT' ? HOT_CUSHION : kind === 'COLD' ? COLD_CUSHION : null;
-    const sk = STAT_KEYS[kind];
     return order.map((rs, i) => {
       const p = rs[0].p, ssMin = rs[0].ssMin;
-      const share = cushion === null ? null : minShare(p, ssMin);
-      const plays = rs.map(r => ({ r, key: sk(r) })).sort((a, b) => cmpTuple(a.key, b.key))
-        .slice(0, MAX_STATS_SHOWN).map(({ r }) => {
+      const share = rated ? minShare(p, ssMin) : null;
+      const plays = rs.map(r => ({ r, key: [lineOf(r) ? 0 : 1, -(bets.get(r).rate || 0), ...sk(r)] }))
+        .sort((a, b) => cmpTuple(a.key, b.key))
+        .filter(({ r }, n) => n < MAX_STATS_SHOWN || bets.get(r).ok).map(({ r }) => {
           const out = { stat: r.stat, h1: r.h1, row: r };
-          if (cushion !== null) {
-            Object.assign(out, { proj: r.proj, fair: r.cool, over: r.cool - cushion });
+          if (rated) {
+            Object.assign(out, { proj: r.proj, fair: r.fair, over: overMax(r), under: underMin(r) });
             if (lines) Object.assign(out, liveCols(r, lines, flag));
           }
           return out;
@@ -375,6 +416,7 @@ const HT = (() => {
     const secs = near ? Math.floor(g.clock || 0) : 0;
     const scan = [date, g.label, scannedAt, device, VERSION, near ? 'near' : 'half',
       `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`];
+    const elapsed = gameElapsed(g, near);
     const onscreen = new Set(shown.map(r => normalizeName(r.p.name) + '|' + r.stat));
     const num = (v, d) => isNum(v) ? v.toFixed(d) : '';
     const gen = v => v == null ? '' : fmtLine(v);
@@ -387,15 +429,15 @@ const HT = (() => {
       out.push([...scan, name, p ? p.team : '', lead, p ? (p.starter ? 'S' : 'B') : '',
         p ? p.PF : '', p ? num(p.min, 1) : '', r ? num(r.ssMin, 2) : '',
         stat, p ? STATS[stat][0].reduce((a, b) => a + p[b], 0) : '', r ? num(r.proj, 3) : '',
-        r ? r.list : '', r ? num(r.cool, 2) : '',
+        r ? r.list : '', r ? num(r.fair, 2) : '',
         gen(ln.O), gen(ln.U), gen(ln.OM), gen(ln.UM),
-        { O: 'Over', U: 'Under' }[bet.side] || '', bet.rate === null ? '' : bet.rate]);
+        { O: 'Over', U: 'Under' }[bet.side] || '', bet.rate === null ? '' : (Math.floor(bet.rate * 10) / 10).toFixed(1)]);
       seen.add(k);
     };
     for (const p of box.players) {
       const norm = normalizeName(p.name), row = ss[NAME_ALIASES[norm] || norm];
       const rows = {};
-      if (row) for (const r of statRows(p, row, rules)) rows[r.stat] = r;
+      if (row) for (const r of statRows(p, row, rules, elapsed)) rows[r.stat] = r;
       for (const stat of Object.keys(STATS)) {
         const r = rows[stat];
         if (lines[norm + '|' + stat] || (r && r.list)) add(norm, p.name, p, stat, r);
@@ -410,10 +452,10 @@ const HT = (() => {
   const csvCell = v => { const t = String(v); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const toCSV = rows => [LOG_COLS, ...rows].map(r => r.map(csvCell).join(',')).join('\n') + '\n';
 
-  return { VERSION, LOG_COLS, RULES, HOT_CUSHION, COLD_CUSHION, LIVE_MIN_HIT, PICK6_MARKETS, TEAM_TRI, MIN_SS_MINUTES,
+  return { VERSION, LOG_COLS, RULES, LIVE_MIN_HIT, HIT_RATE_CAP, PICK6_MARKETS, TEAM_TRI, MIN_SS_MINUTES,
     NEAR_HALF_SECONDS, normalizeName, parseCSV, sabersimFromCSV, mergeSabersim, gamesFromScoreboard,
     clockSeconds, halfPhase,
-    boxFromSummary, pick6Lines, hitRate, liveCols, lineText, statRows, evaluate, buildList, logRows, toCSV };
+    boxFromSummary, pick6Lines, gameElapsed, overPct, bestBet, overMax, underMin, liveCols, lineText, statRows, evaluate, buildList, logRows, toCSV };
 })();
 
 if (typeof module !== 'undefined') module.exports = HT;
