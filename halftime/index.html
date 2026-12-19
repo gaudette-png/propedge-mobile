@@ -85,6 +85,12 @@ td.live.has { color: var(--fg); }
 .slate { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; font: 0.85rem var(--mono); }
 .legend { font-size: 0.82rem; color: var(--muted); display: grid; gap: 6px; }
 .legend p { margin: 0; }
+/* Short reading guide: samples look like the table cells they explain */
+.guide { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: baseline; font-size: 0.82rem; }
+.guide dt { font: 0.8rem var(--mono); color: var(--muted); white-space: nowrap; }
+.guide dt.ok { background: var(--ok-bg); color: var(--ok); font-weight: 600; padding: 1px 6px; margin-left: -6px; border-radius: 6px; }
+.guide dt.foul { color: var(--bad); font: 600 0.78rem var(--sans); }
+.guide dd { margin: 0; }
 #results { display: grid; gap: 12px; min-width: 0; }
 footer { text-align: center; font-size: 0.8rem; }
 footer a { color: var(--accent); }
@@ -143,12 +149,22 @@ footer a { color: var(--accent); }
     <div class="muted small" id="loghelp">AirDrop it to the Mac, then run grade_halftime_nba.py there.</div>
   </section>
 
+  <section class="card" aria-label="Which plays to look at">
+    <dl class="guide">
+      <dt class="ok">✅ U 61%</dt><dd><b>The scanner's picks</b>: 60% or better at Pick6's line (O = Over, U = Under).</dd>
+      <dt>O 52%</dt><dd>Too close to call. Skip it.</dd>
+      <dt>–</dt><dd>No Pick6 line in the feed. Check the app: Over if its line is at <b>O ≤</b> or lower, Under if it's at <b>U ≥</b> or higher, skip anything between.</dd>
+      <dt class="foul">3 PF ⚠️</dt><dd>Foul trouble: be careful with his Overs, even green ones.</dd>
+    </dl>
+    <div class="muted small">Based on past games, not yet proven against real Pick6 lines.</div>
+  </section>
+
   <div id="results">
     <section class="card"><p class="muted" style="margin:0">Tap <b>Scan games</b> when a game is at halftime or has 3:00 or less left in the 2nd quarter. Games in the 2nd half are only listed unless you tick <b>Show 2nd-half games</b>. The rest of tonight's slate is listed with tip times.</p></section>
   </div>
 
   <details class="card">
-    <summary>How to read it</summary>
+    <summary>What every column means</summary>
     <div class="legend">
       <p><b>Fair</b>: expected finish, from his 1st half, SaberSim's rate and the 2nd-half minutes players like him get.</p>
       <p><b>O ≤ / U ≥</b>: the lines where the Over, or the Under, is 60% or better. Use them for lines you read off the app.</p>
