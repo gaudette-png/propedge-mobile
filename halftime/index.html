@@ -51,7 +51,7 @@ details summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
 .keyrow { margin-top: 8px; }
 
 /* Game cards */
-.game h2 { font-size: 1rem; margin: 0; font-variant-numeric: tabular-nums; }
+.game h2, .game-best h2 { font-size: 1rem; margin: 0; font-variant-numeric: tabular-nums; }
 .tag { font: 600 0.7rem var(--mono); letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; background: var(--ok-bg); color: var(--ok); white-space: nowrap; }
 .tag.late { background: var(--warn-bg); color: var(--warn); }
 .listhead { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
@@ -85,6 +85,14 @@ td.live.has { color: var(--fg); }
 .slate { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; font: 0.85rem var(--mono); }
 .legend { font-size: 0.82rem; color: var(--muted); display: grid; gap: 6px; }
 .legend p { margin: 0; }
+/* Best plays: every ✅ from all the games scanned */
+.best { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.best li { background: var(--ok-bg); border-radius: 8px; padding: 8px 10px; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; }
+.best .play { font-weight: 600; }
+.best .rate { font: 600 0.95rem var(--mono); color: var(--ok); white-space: nowrap; }
+.best .why { grid-column: 1 / -1; font-size: 0.82rem; color: var(--muted); }
+.best .foul { color: var(--bad); font-weight: 600; }
+.best a { color: var(--accent); }
 /* Short reading guide: samples look like the table cells they explain */
 .guide { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: baseline; font-size: 0.82rem; }
 .guide dt { font: 0.8rem var(--mono); color: var(--muted); white-space: nowrap; }
@@ -166,6 +174,7 @@ footer a { color: var(--accent); }
   <details class="card">
     <summary>What every column means</summary>
     <div class="legend">
+      <p><b>Best plays</b>: every ✅ from all the games in this scan, highest Bet first. Overs on players with 3+ fouls go last.</p>
       <p><b>Fair</b>: expected finish, from his 1st half, SaberSim's rate and the 2nd-half minutes players like him get.</p>
       <p><b>O ≤ / U ≥</b>: the lines where the Over, or the Under, is 60% or better. Use them for lines you read off the app.</p>
       <p><b>Live</b>: Pick6's live line (one number = both sides; blank = not posted, check the app). Pick6 posts only some players and stats live.</p>
@@ -454,6 +463,43 @@ function gameCard(g, box, late, demo, near) {
 }
 
 // ------------------------------------------------------------------ scan
+// One card for the whole scan: every ✅ from every game, highest Bet first. Overs on
+// players with 3+ fouls go last, since those hit less often than Bet says.
+// best = [{g, near, card, pl, play, line, mult}]; rated = plays that got a Bet;
+// failed = games whose Pick6 lines didn't load.
+function drawBest(card, best, rated, failed, scanning) {
+  const over3 = b => b.pl.fouls && b.play.side === 'O' ? 1 : 0;
+  best.sort((a, b) => over3(a) - over3(b) || b.play.rate - a.play.rate);
+  card.replaceChildren(el('h2', null, best.length ? `Best plays (${best.length})` : 'Best plays'));
+  if (best.length) {
+    const ul = el('ol', 'best');
+    best.forEach(({ g, near, card: gcard, pl, play, line, mult }, i) => {
+      const over = play.side === 'O', li = el('li'), why = el('div', 'why');
+      li.append(el('span', 'play', `${i + 1}. ${pl.name} ${over ? 'Over' : 'Under'} ${line} ${STAT_SHORT[play.stat] || play.stat}`),
+        el('span', 'rate', `✅ ${play.rate}%`));
+      const link = el('a', null, g.label);
+      link.href = '#';
+      link.addEventListener('click', e => { e.preventDefault(); gcard.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      const limit = over ? play.over : play.under;
+      why.append(link, ` · has ${play.h1}${near ? ' so far' : ' at the half'}, Fair ${play.fair.toFixed(1)}`);
+      // The 60% lines assume a normal payout, so they're left out when this one isn't
+      if (mult !== 1) why.append(` · pays ${mult}x`);
+      else if (limit !== null && limit !== line) why.append(` · still ✅ at ${limit.toFixed(1)} or ${over ? 'lower' : 'higher'}`);
+      if (pl.fouls) why.append(' · ', el('span', 'foul', `${pl.pf} PF ⚠️`));
+      li.append(why); ul.append(li);
+    });
+    card.append(ul);
+    if (new Set(best.map(b => b.pl.name + b.pl.team)).size < best.length) {
+      card.append(el('div', 'muted small', "Two plays on the same player mostly win or lose together, so don't count them as two."));
+    }
+  } else if (!scanning && (rated || !failed.length)) {
+    card.append(el('div', 'skip', rated ? `No ✅ in this scan. ${rated} play${rated === 1 ? ' has' : 's have'} a Pick6 line, none at ${HT.LIVE_MIN_HIT}%.`
+      : 'No ✅ in this scan: none of the plays below has a Pick6 line right now.'));
+  }
+  if (failed.length) card.append(el('div', 'notice bad', `Pick6 lines didn't load for ${failed.join(', ')}, so ${failed.length === 1 ? "it isn't" : "they aren't"} covered here. Scan again.`));
+  if (scanning) card.append(el('div', 'muted small', 'Still scanning…'));
+}
+
 async function scan() {
   const btn = $('scan'), out = $('results');
   btn.disabled = true; btn.textContent = 'Scanning…';
@@ -491,6 +537,9 @@ async function scan() {
   const phase = new Map(games.map(g => [g, demo ? null : HT.halfPhase(g)]));
   const scanPhases = $('late').checked ? ['half', 'near', '2h'] : ['half', 'near'];
   const toScan = demo ? games.filter(g => g.status === 3) : games.filter(g => scanPhases.includes(phase.get(g)));
+  const best = [], failed = [], bestCard = el('section', 'card game-best');
+  let rated = 0;
+  if (wantLines && toScan.some(g => phase.get(g) !== '2h')) { drawBest(bestCard, best, rated, failed, true); out.append(bestCard); }
   for (const g of toScan) {
     let late = phase.get(g) === '2h';
     const near = phase.get(g) === 'near';
@@ -518,13 +567,20 @@ async function scan() {
         lines = await pick6For(g);
         if (!Object.keys(lines).length && !blowout && (hot.length || cold.length)) card.append(el('div', 'notice', 'Pick6: no live lines posted for this game.'));
       } catch (e) {
+        if (!late) failed.push(g.label);
         card.append(el('div', 'notice bad', `Pick6 live lines unavailable (${e.message}).`));
       }
     }
     const flag = !late, shown = [];
     const show = (rows, kind) => {
       const list = HT.buildList(rows, kind, lines, flag);
-      for (const pl of list) for (const play of pl.plays) shown.push(play.row);
+      for (const pl of list) for (const play of pl.plays) {
+        shown.push(play.row);
+        if (play.rate == null) continue;
+        rated++;
+        const ln = lines[HT.normalizeName(pl.name) + '|' + play.stat];
+        if (play.ok) best.push({ g, near, card, pl, play, line: ln[play.side], mult: ln[play.side + 'M'] ?? 1 });
+      }
       card.append(renderList(list, kind, !!lines));
     };
     if (blowout) { /* one line only */ }
@@ -542,7 +598,9 @@ async function scan() {
       if (!addToLog(today, scanAt, rows)) card.append(el('div', 'notice bad', "Couldn't save these lines to the log: this browser's storage is full or blocked."));
     }
     out.append(card);
+    drawBest(bestCard, best, rated, failed, true);
   }
+  drawBest(bestCard, best, rated, failed, false);
   if (LOCAL && readLog().some(e => !e.sent)) {
     try { logged = await saveLocalLog(); } catch (e) { logError = e.message; }
   }
