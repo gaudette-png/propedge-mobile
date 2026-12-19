@@ -84,6 +84,12 @@ label.lbl { font-size: 0.8rem; color: var(--muted); letter-spacing: 0.02em; }
     <pre class="out" id="o-odds"></pre>
   </section>
 
+  <section class="card">
+    <div class="head"><h2>6. Send a file to the Mac</h2><span class="chip" id="s-share">Not tried</span></div>
+    <button id="share">Share a test file</button>
+    <pre class="out" id="o-share">Opens the share sheet with a small CSV. Pick AirDrop, then your Mac. It should land in the Mac's Downloads as PropEdge_share_test.csv.</pre>
+  </section>
+
   <div class="row">
     <button class="secondary" id="forget">Forget key and CSV</button>
   </div>
@@ -241,6 +247,22 @@ $("run").addEventListener("click", async () => {
   testStorage();
   await Promise.all([testESPN(), testOdds()]);
   testStorage();
+});
+
+// The halftime page's Send log needs the share sheet to accept a CSV file (v1.12)
+$("share").addEventListener("click", async () => {
+  const file = new File(["Test,Time\nPropEdge," + new Date().toISOString() + "\n"], "PropEdge_share_test.csv", { type: "text/csv" });
+  if (!navigator.canShare || !navigator.canShare({ files: [file] })) {
+    set("share", "bad", "This browser can't share files. Send log will save the file to Downloads instead.");
+    return;
+  }
+  try {
+    await navigator.share({ files: [file] });
+    set("share", "ok", "Shared. Check the Mac's Downloads for PropEdge_share_test.csv.");
+  } catch (e) {
+    if (e.name === "AbortError") set("share", "Canceled", "The share sheet opened, so sharing works. Nothing was sent.");
+    else set("share", "bad", `Sharing failed (${e.message}).`);
+  }
 });
 
 $("forget").addEventListener("click", () => {

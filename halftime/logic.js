@@ -1,13 +1,15 @@
 // =============================================================================
 // halftime/logic.js — NBA halftime scanner rules, ported from PropEdge
-// halftime_nba.py v1.11. Pure functions only (no page, no network) so the same
+// halftime_nba.py v1.12. Pure functions only (no page, no network) so the same
 // games can be checked against the Python version.
 //
 // KEEP IN SYNC with halftime_nba.py: thresholds, STATS, HIT_RATE, Fair
-// (second_half_minutes / stat_rows), player_rank, live_cols, half_phase.
+// (second_half_minutes / stat_rows), player_rank, live_cols, half_phase, and the
+// line log (LOG_COLS / log_rows): grade_halftime_nba.py reads both devices' files.
 // =============================================================================
 
 const HT = (() => {
+  const VERSION = '1.12';            // saved with every logged line
   const RULES = {
     margin: 10,        // close game = halftime margin <= this
     hotPct: 55,        // stands out = 1H stat >= this % of full-game projection
@@ -54,6 +56,11 @@ const HT = (() => {
     'COLD|single': { '-3': [19, 81], '-2': [26, 74], '-1': [35, 65], '0': [48, 52], '1': [63, 37], '2': [75, 25], '3': [82, 18] },
     'COLD|combo':  { '-3': [25, 75], '-2': [32, 68], '-1': [39, 61], '0': [47, 53], '1': [54, 46], '2': [62, 38], '3': [70, 30] },
   };
+  // Line log columns (v1.12), same names and order as LOG_COLS in halftime_nba.py
+  const LOG_COLS = ['Date', 'Game', 'Scanned At', 'Device', 'Version', 'Phase', 'Clock',
+    'Player', 'Team', 'Lead', 'Starter', 'PF', 'Min 1H', 'Proj Min',
+    'Stat', '1H', 'Proj', 'List', 'Fair',
+    'Over Line', 'Under Line', 'Over Mult', 'Under Mult', 'Bet Side', 'Bet %'];
   const RAW_FALLBACK = { 'Points': 14, 'Rebounds': 7, 'Assists': 6, 'Threes': 3 };
   const NAME_ALIASES = {};
 
@@ -202,7 +209,7 @@ const HT = (() => {
   }
 
   // ---------------------------------------------------------------- Pick6
-  // Odds API event odds → {"normName|Stat": {O: line, U: line}}
+  // Odds API event odds → {"normName|Stat": {name, O: line, U: line, OM: payout multiplier, UM}}
   function pick6Lines(odds) {
     const lines = {};
     for (const bk of (odds.bookmakers || [])) {
@@ -212,8 +219,11 @@ const HT = (() => {
           const side = { Over: 'O', Under: 'U' }[o.name];
           if (!stat || !side || o.point == null) continue;
           const k = normalizeName(o.description || '') + '|' + stat;
-          lines[k] = lines[k] || {};
-          if (!(side in lines[k])) lines[k][side] = +o.point;
+          lines[k] = lines[k] || { name: o.description || '' };
+          if (!(side in lines[k])) {
+            lines[k][side] = +o.point;
+            if (o.multiplier != null) lines[k][side + 'M'] = +o.multiplier;
+          }
         }
       }
     }
@@ -230,23 +240,33 @@ const HT = (() => {
 
   const fmtLine = v => String(+v);   // 7.5 → "7.5", 7 → "7" (Python :g)
 
+  // Better side for this HOT/COLD row at Pick6's line: {side: 'O', rate: 73} or nulls
+  function bestBet(r, ln) {
+    let best = { side: null, rate: null };
+    for (const side of ['O', 'U']) {
+      if (ln[side] == null) continue;
+      const rate = hitRate(r, ln[side], side);
+      if (rate !== null && (best.rate === null || rate > best.rate)) best = { side, rate };
+    }
+    return best;
+  }
+
+  // Pick6's line as shown: '21.5' (both sides), 'O 7.5/U 6.5', 'O 7.5'. A payout
+  // multiplier is added only when it isn't 1x: 'O 21.5 0.8x/U 21.5'.
+  function lineText(ln) {
+    const one = side => fmtLine(ln[side]) + (ln[side + 'M'] != null && ln[side + 'M'] !== 1 ? ` ${fmtLine(ln[side + 'M'])}x` : '');
+    if (ln.O != null && ln.U != null && one('O') === one('U')) return one('O');
+    return ['O', 'U'].filter(side => ln[side] != null).map(side => `${side} ${one(side)}`).join('/');
+  }
+
   // Live and Bet for one row: {live: '21.5', side: 'O', rate: 73, ok: true} or blanks.
   // flag=false (game past halftime): line only, no Bet.
   function liveCols(r, lines, flag) {
     const ln = lines[normalizeName(r.p.name) + '|' + r.stat];
     if (!ln) return { live: '', side: '', rate: null, ok: false };
-    const o = ln.O, u = ln.U;
-    let live;
-    if (o != null && u != null && o === u) live = fmtLine(o);
-    else live = [['O', o], ['U', u]].filter(([, v]) => v != null).map(([s, v]) => `${s} ${fmtLine(v)}`).join('/');
-    let best = null;
-    for (const [s, v] of [['O', o], ['U', u]]) {
-      if (v == null) continue;
-      const rate = hitRate(r, v, s);
-      if (best === null || (rate ?? -1) > (best.rate ?? -1)) best = { rate, side: s };
-    }
-    if (!best || best.rate === null || !flag) return { live, side: '', rate: null, ok: false };
-    return { live, side: best.side, rate: best.rate, ok: best.rate >= LIVE_MIN_HIT };
+    const best = bestBet(r, ln);
+    if (best.side === null || !flag) return { live: lineText(ln), side: '', rate: null, ok: false };
+    return { live: lineText(ln), side: best.side, rate: best.rate, ok: best.rate >= LIVE_MIN_HIT };
   }
 
   // ------------------------------------------------------------ scan logic
@@ -335,7 +355,7 @@ const HT = (() => {
       const share = cushion === null ? null : minShare(p, ssMin);
       const plays = rs.map(r => ({ r, key: sk(r) })).sort((a, b) => cmpTuple(a.key, b.key))
         .slice(0, MAX_STATS_SHOWN).map(({ r }) => {
-          const out = { stat: r.stat, h1: r.h1 };
+          const out = { stat: r.stat, h1: r.h1, row: r };
           if (cushion !== null) {
             Object.assign(out, { proj: r.proj, fair: r.cool, over: r.cool - cushion });
             if (lines) Object.assign(out, liveCols(r, lines, flag));
@@ -347,10 +367,53 @@ const HT = (() => {
     });
   }
 
-  return { RULES, HOT_CUSHION, COLD_CUSHION, LIVE_MIN_HIT, PICK6_MARKETS, TEAM_TRI, MIN_SS_MINUTES,
+  // --------------------------------------------------------- line log (v1.12)
+  // Rows for one game, same as log_rows() in halftime_nba.py: every player x stat with
+  // a Pick6 line, plus HOT/COLD rows Pick6 has no line for. shown = the rows on screen;
+  // only those get a Bet. scannedAt = 'YYYY-MM-DD HH:MM:SS' ET.
+  function logRows(g, box, ss, rules, lines, shown, date, near, scannedAt, device = 'phone') {
+    const secs = near ? Math.floor(g.clock || 0) : 0;
+    const scan = [date, g.label, scannedAt, device, VERSION, near ? 'near' : 'half',
+      `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`];
+    const onscreen = new Set(shown.map(r => normalizeName(r.p.name) + '|' + r.stat));
+    const num = (v, d) => isNum(v) ? v.toFixed(d) : '';
+    const gen = v => v == null ? '' : fmtLine(v);
+    const out = [], seen = new Set();
+    const add = (norm, name, p, stat, r) => {
+      const k = norm + '|' + stat, ln = lines[k] || {};
+      let lead = '';
+      if (p) lead = (box.teamPts[p.team] || 0) - (box.teamPts[p.team === g.away ? g.home : g.away] || 0);
+      const bet = r && onscreen.has(k) ? bestBet(r, ln) : { side: null, rate: null };
+      out.push([...scan, name, p ? p.team : '', lead, p ? (p.starter ? 'S' : 'B') : '',
+        p ? p.PF : '', p ? num(p.min, 1) : '', r ? num(r.ssMin, 2) : '',
+        stat, p ? STATS[stat][0].reduce((a, b) => a + p[b], 0) : '', r ? num(r.proj, 3) : '',
+        r ? r.list : '', r ? num(r.cool, 2) : '',
+        gen(ln.O), gen(ln.U), gen(ln.OM), gen(ln.UM),
+        { O: 'Over', U: 'Under' }[bet.side] || '', bet.rate === null ? '' : bet.rate]);
+      seen.add(k);
+    };
+    for (const p of box.players) {
+      const norm = normalizeName(p.name), row = ss[NAME_ALIASES[norm] || norm];
+      const rows = {};
+      if (row) for (const r of statRows(p, row, rules)) rows[r.stat] = r;
+      for (const stat of Object.keys(STATS)) {
+        const r = rows[stat];
+        if (lines[norm + '|' + stat] || (r && r.list)) add(norm, p.name, p, stat, r);
+      }
+    }
+    for (const [k, ln] of Object.entries(lines)) {
+      if (!seen.has(k)) { const i = k.indexOf('|'); add(k.slice(0, i), ln.name, null, k.slice(i + 1), null); }
+    }
+    return out;
+  }
+
+  const csvCell = v => { const t = String(v); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const toCSV = rows => [LOG_COLS, ...rows].map(r => r.map(csvCell).join(',')).join('\n') + '\n';
+
+  return { VERSION, LOG_COLS, RULES, HOT_CUSHION, COLD_CUSHION, LIVE_MIN_HIT, PICK6_MARKETS, TEAM_TRI, MIN_SS_MINUTES,
     NEAR_HALF_SECONDS, normalizeName, parseCSV, sabersimFromCSV, mergeSabersim, gamesFromScoreboard,
     clockSeconds, halfPhase,
-    boxFromSummary, pick6Lines, hitRate, liveCols, statRows, evaluate, buildList };
+    boxFromSummary, pick6Lines, hitRate, liveCols, lineText, statRows, evaluate, buildList, logRows, toCSV };
 })();
 
 if (typeof module !== 'undefined') module.exports = HT;

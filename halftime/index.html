@@ -106,7 +106,7 @@ footer a { color: var(--accent); }
     </div>
     <div class="notice" id="sswarn" hidden></div>
     <button id="scan">Scan games</button>
-    <label class="opts"><input type="checkbox" id="lines" checked> Pick6 live lines (about 5 Odds API credits per close game)</label>
+    <label class="opts"><input type="checkbox" id="lines" checked> Pick6 live lines (up to about 5 Odds API credits per game)</label>
     <label class="opts"><input type="checkbox" id="late"> Show 2nd-half games (current stats, no Bet)</label>
     <details id="settings">
       <summary>Settings</summary>
@@ -120,6 +120,17 @@ footer a { color: var(--accent); }
     </details>
   </section>
 
+  <section class="card" id="logcard" hidden>
+    <div class="bar">
+      <div>
+        <div class="muted small">Line log</div>
+        <div id="loginfo" role="status"></div>
+      </div>
+      <button class="secondary" id="sendlog">Send log</button>
+    </div>
+    <div class="muted small" id="loghelp">AirDrop it to the Mac, then run grade_halftime_nba.py there.</div>
+  </section>
+
   <div id="results" style="display:grid;gap:12px">
     <section class="card"><p class="muted" style="margin:0">Tap <b>Scan games</b> when a game is at halftime or has 3:00 or less left in the 2nd quarter. Games in the 2nd half are only listed unless you tick <b>Show 2nd-half games</b>. The rest of tonight's slate is listed with tip times.</p></section>
   </div>
@@ -129,9 +140,10 @@ footer a { color: var(--accent); }
     <div class="legend">
       <p><b>Fair</b>: expected finish with a normal-rate 2nd half. HOT plays finish above it about half the time.</p>
       <p><b>Over ≤</b>: bet the Over only if the live line is at or below this. HOT = Fair − 1 (Over hit ~68% singles / 63% combos); COLD = Fair − 2 (~63%).</p>
-      <p><b>Live</b>: Pick6's live line (one number = both sides; blank = not posted, check the app). Pick6 posts no live Rebounds or PRA, and combos are More-only.</p>
+      <p><b>Live</b>: Pick6's live line (one number = both sides; blank = not posted, check the app). Pick6 posts only some players and stats live.</p>
       <p><b>Bet</b>: study hit rate for the better side at that line, at the half or with 3:00 or less left in the 2nd (not in the 2nd half). ✅ at 60%+, highlighted green.</p>
       <p><b>Starter / Bench</b>: who started tonight, from the box score. Next to it, 1H minutes / projected minutes and the share.</p>
+      <p><b>Line log</b>: each scan saves every Pick6 line it got, blowouts and quiet games included. Send log shares the rows not sent yet as a file; AirDrop it to the Mac to be graded. Rows stay here for 7 days after you send them.</p>
       <p><b>Players</b> are sorted by 1H minutes ÷ projected minutes: 55–60% (best), 50–55%, 60%+, under 50%. 3+ fouls sort last.</p>
     </div>
   </details>
@@ -139,7 +151,7 @@ footer a { color: var(--accent); }
   <footer class="muted"><a href="#demo" id="demolink">Demo on last night</a> · <a href="test.html">Connection test</a> · <a href="../">PropEdge Mobile</a></footer>
 </main>
 
-<script src="logic.js?v=1.11"></script>
+<script src="logic.js?v=1.12"></script>
 <script>
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
 const ODDS = 'https://api.the-odds-api.com/v4/sports/basketball_nba';
@@ -255,13 +267,78 @@ async function pick6For(g) {
   const eid = odds.events[`${g.away}@${g.home}`];
   if (!eid) throw new Error('game not in the Odds API events list');
   const q = new URLSearchParams({ apiKey: key, regions: 'us_dfs', bookmakers: 'pick6',
-    markets: Object.keys(HT.PICK6_MARKETS).join(','), oddsFormat: 'american' });
+    markets: Object.keys(HT.PICK6_MARKETS).join(','), oddsFormat: 'american', includeMultipliers: 'true' });
   const { data, headers } = await getJSON(`${ODDS}/events/${eid}/odds?${q}`);
   odds.credits += parseInt(headers.get('x-requests-last'), 10) || 0;
   odds.remaining = headers.get('x-requests-remaining');
   odds.games += 1;
   return HT.pick6Lines(data);
 }
+
+// ------------------------------------------------------------------ line log (v1.12)
+// ht_log = [{id, date, sent: ms or null, rows: [[LOG_COLS values]]}], one entry per game scanned.
+// Unsent entries stay until they're shared; sent ones for LOG_KEEP_DAYS more, so a
+// missed AirDrop can be sent again. The file name can't start with NBA_: the Mac
+// reads NBA_*.csv in Downloads as SaberSim files.
+const LOG_KEEP_DAYS = 7;
+
+function etStamp(d = new Date()) {   // '2026-12-18 20:41:07' ET
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(d);
+}
+function readLog() {
+  try { const l = JSON.parse(store.get('ht_log') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+}
+function writeLog(log) {
+  const cutoff = Date.now() - LOG_KEEP_DAYS * 86400000;
+  const ok = store.set('ht_log', JSON.stringify(log.filter(e => !e.sent || e.sent > cutoff)));
+  showLog();
+  return ok;
+}
+function addToLog(date, rows) {
+  if (!rows.length) return true;
+  const log = readLog();
+  log.push({ id: `${Date.now()}-${log.length}`, date, sent: null, rows });
+  return writeLog(log);
+}
+const rowCount = entries => entries.reduce((n, e) => n + e.rows.length, 0);
+
+function showLog() {
+  const log = readLog(), unsent = log.filter(e => !e.sent);
+  $('logcard').hidden = !log.length;
+  if (!log.length) return;
+  const n = rowCount(unsent.length ? unsent : log);
+  $('loginfo').textContent = unsent.length ? `${n} rows not sent yet` : `All sent · ${n} rows kept ${LOG_KEEP_DAYS} days`;
+  $('sendlog').textContent = unsent.length ? 'Send log' : 'Send again';
+}
+
+async function sendLog() {
+  const log = readLog(), unsent = log.filter(e => !e.sent);
+  const batch = unsent.length ? unsent : log;
+  if (!batch.length) return;
+  const ids = new Set(batch.map(e => e.id));
+  const date = batch.map(e => e.date).sort().pop();
+  const name = `HalftimeLog_phone_${date}_${etStamp().slice(11).replaceAll(':', '-')}.csv`;
+  const file = new File([HT.toCSV(batch.flatMap(e => e.rows))], name, { type: 'text/csv' });
+  const help = $('loghelp');
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      help.textContent = 'Sent. If it never reached the Mac, tap Send again.';
+    } else {   // no share sheet in this browser: save the file instead
+      const a = el('a'); a.href = URL.createObjectURL(file); a.download = name;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      help.textContent = `This browser can't share files, so it was saved to Downloads as ${name}.`;
+    }
+  } catch (e) {
+    help.textContent = e.name === 'AbortError' ? 'Not sent. The rows are still here.' : `Couldn't share the log (${e.message}). The rows are still here.`;
+    return;
+  }
+  // re-read: a scan may have added rows while the share sheet was open
+  writeLog(readLog().map(e => ids.has(e.id) ? { ...e, sent: Date.now() } : e));
+}
+$('sendlog').addEventListener('click', sendLog);
 
 // ------------------------------------------------------------------ render
 function renderList(players, kind, withLines) {
@@ -365,32 +442,41 @@ async function scan() {
     if (!box.players.length) { out.append(el('div', 'notice', `${g.label}: 1st-half box score not posted yet. Scan again in a minute.`)); continue; }
 
     const a = box.teamPts[g.away] || 0, h = box.teamPts[g.home] || 0, margin = Math.abs(a - h);
-    if (margin > rl.margin) {
-      const c = el('section', 'card');
-      c.append(el('div', 'skip', `${g.away} ${a} – ${g.home} ${h} · margin ${margin} · skipped (blowout, starters may sit)`));
-      out.append(c); continue;
-    }
-
-    const card = gameCard(g, box, late, demo, near);
+    const blowout = margin > rl.margin;
+    const card = blowout ? el('section', 'card') : gameCard(g, box, late, demo, near);
+    if (blowout) card.append(el('div', 'skip', `${g.away} ${a} – ${g.home} ${h} · margin ${margin} · skipped (blowout, starters may sit)`));
     const { hot, cold, raw } = HT.evaluate(box.players, ss, rl);
+
+    // Lines: every game at (or near) the half, for the log (v1.12). 2nd-half games
+    // get them only to show next to HOT/COLD plays, as before.
     let lines = null;
-    if (wantLines && (hot.length || cold.length)) {
+    if (wantLines && (!late || (!blowout && (hot.length || cold.length)))) {
       try {
         lines = await pick6For(g);
-        if (!Object.keys(lines).length) card.append(el('div', 'notice', 'Pick6: no live lines posted for this game.'));
+        if (!Object.keys(lines).length && !blowout && (hot.length || cold.length)) card.append(el('div', 'notice', 'Pick6: no live lines posted for this game.'));
       } catch (e) {
         card.append(el('div', 'notice bad', `Pick6 live lines unavailable (${e.message}).`));
       }
     }
-    const flag = !late;
-    if (!Object.keys(ss).length) {
+    const flag = !late, shown = [];
+    const show = (rows, kind) => {
+      const list = HT.buildList(rows, kind, lines, flag);
+      for (const pl of list) for (const play of pl.plays) shown.push(play.row);
+      card.append(renderList(list, kind, !!lines));
+    };
+    if (blowout) { /* one line only */ }
+    else if (!Object.keys(ss).length) {
       if (raw.length) card.append(renderList(HT.buildList(raw, 'RAW', null, flag), 'RAW', false));
       else card.append(el('div', 'skip', 'Close game, nothing stands out.'));
     } else if (!hot.length && !cold.length) {
       card.append(el('div', 'skip', 'Close game, nothing stands out.'));
     } else {
-      if (hot.length) card.append(renderList(HT.buildList(hot, 'HOT', lines, flag), 'HOT', !!lines));
-      if (cold.length) card.append(renderList(HT.buildList(cold, 'COLD', lines, flag), 'COLD', !!lines));
+      if (hot.length) show(hot, 'HOT');
+      if (cold.length) show(cold, 'COLD');
+    }
+    if (lines && !late) {
+      const rows = HT.logRows(g, box, ss, rl, lines, shown, today, near, etStamp());
+      if (!addToLog(today, rows)) card.append(el('div', 'notice bad', "Couldn't save these lines to the log: this browser's storage is full or blocked."));
     }
     out.append(card);
   }
@@ -419,6 +505,7 @@ window.addEventListener('hashchange', () => { if (location.hash === '#demo') sca
 if (location.hash === '#demo') scan();
 initSettings();
 loadSaved();
+showLog();
 </script>
 </body>
 </html>
