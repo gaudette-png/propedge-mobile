@@ -182,8 +182,8 @@ def _canon(t):
 
 def views(started_json='[]'):
     """
-    Lineups, leftovers, Pick6 check list and promos from the last run, built by the
-    engine's own functions (as pe_nba_web.py does). started: team codes whose game
+    Lineups (by app and no repeats), leftovers, Pick6 check list and promos from the last
+    run, built by the engine's own functions (as pe_nba_web.py does). started: team codes whose game
     has tipped; those games are left out and the lineups rebuilt without them.
     """
     import PE_NBA
@@ -194,6 +194,8 @@ def views(started_json='[]'):
                 for t, o in zip(res['Team'], res['Opp'])]
         res = res[keep].reset_index(drop=True)
     qualifying, by_platform, leftovers = PE_NBA.recommended_lineups(res)
+    # engine v1.23+; an older copy saved on the phone doesn't have it
+    no_repeat = PE_NBA.no_repeat_lineups(res) if hasattr(PE_NBA, 'no_repeat_lineups') else None
     checklist = PE_NBA.pick6_checklist_rows(res)
     promos = res[res['Promo'] == True].sort_values('Raw Edge %', ascending=False)
 
@@ -203,7 +205,8 @@ def views(started_json='[]'):
                 'line': p['Line'], 'proj': p['SS Proj'],
                 'min': PE_NBA._fmt_min(p.get('Min')) + ('b' if PE_NBA.is_bench(p) else ''),
                 'gap': p['Raw Edge %'], 'win': p['_win_rate'], 'band': str(p['_wr_src']),
-                'inj': str(p.get('Inj Flag') or '')}
+                'inj': str(p.get('Inj Flag') or ''),
+                'also': PE_NBA.also_on(p) if p.get('_also') else ''}
 
     def check(e):
         return {'tag': e['_tag'], 'player': e['Player'], 'team': e.get('Team'), 'opp': e.get('Opp'),
@@ -221,6 +224,9 @@ def views(started_json='[]'):
         'n_qualifying': len(qualifying),
         'lineups': [[plat, [[play(p) for p in lu] for lu in lus]] for plat, lus in by_platform],
         'leftovers': [play(p) for p in leftovers],
+        'no_repeat': no_repeat and {
+            'lineups': [[plat, [[play(p) for p in lu] for lu in lus]] for plat, lus in no_repeat[0]],
+            'leftovers': [play(p) for p in no_repeat[1]]},
         'checklist': [check(e) for e in checklist],
         'promos': [promo(p) for p in promos.to_dict('records')],
         'fp': _fingerprints(res, by_platform, leftovers, checklist),

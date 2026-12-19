@@ -76,7 +76,7 @@ pre { font: 0.7rem/1.35 var(--mono); white-space: pre-wrap; overflow-wrap: anywh
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .tabs button, .seg button { background: transparent; color: var(--accent); border: 1px solid var(--line); padding: 8px 4px; font-size: 0.85rem; }
 .tabs button[aria-selected=true], .seg button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
-.seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
 .seg button { padding: 7px 10px; }
 .sec { font-weight: 700; margin: 12px 0 2px; }
 .pl { display: flex; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
@@ -222,7 +222,7 @@ const DEV = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const ODDS_BASE = DEV && !new URLSearchParams(location.search).has('real')
   ? `${location.origin}/mock/v4/sports/basketball_nba` : '';
 const K = { token: 'nba_gh_token', odds: 'ht_key', cache: 'nba_engine_cache', lines: 'nba_lines',
-            ss: 'nba_ss_files', tab: 'nba_tab', plat: 'nba_plat' };
+            ss: 'nba_ss_files', tab: 'nba_tab', plat: 'nba_plat', lview: 'nba_lineup_view' };
 const MAX_SS = 4;
 // Tip times + started games from ESPN's public scoreboard (no Odds API credits), as
 // pe_nba_web.py. SaberSim and ESPN mix short and NBA codes (GS / GSW): compare on NBA codes.
@@ -260,7 +260,7 @@ const store = {
 const load = (k, d) => { try { return JSON.parse(store.get(k) || 'null') ?? d; } catch (e) { return d; } };
 
 // --- Python worker ---
-const worker = new Worker('py-worker.js?v=6');
+const worker = new Worker('py-worker.js?v=7');
 let seq = 0;
 const pending = new Map();
 worker.onmessage = ({ data }) => {
@@ -297,6 +297,7 @@ const S = {
   hideStarted: true,
   tab: store.get(K.tab) || 'lineups',
   plat: store.get(K.plat) || '',
+  lview: store.get(K.lview) || 'app',   // Lineups tab: 'app' (each app on its own) | 'norep' (no repeats)
   engineCat: '',
 };
 const engineOk = () => S.imported === 'ok';
@@ -594,6 +595,7 @@ function playRow(p, ix, hi) {
   return `<div class="pl${p.win >= hi ? ' hi' : ''}"><span class="ix">${esc(ix)}</span><div class="pb">
     <div class="r1">${nameBtn(p)}<span class="bet">${esc(p.side)} ${f1(p.line)} ${esc(stat(p.stat))}</span></div>
     <div class="r2">${tipSpan(p)}Proj ${f2(p.proj)} · ${mins(p.min)} · gap ${f1(p.gap)}% · <span class="wr">win ${f1(p.win)}%</span> · ${esc(p.band)}${p.inj ? ` · 🚑 ${esc(p.inj)}` : ''}</div>
+    ${p.also ? `<div class="r2">↩ also on ${esc(p.also)}</div>` : ''}
   </div></div>`;
 }
 
@@ -602,6 +604,10 @@ function lineupsPanel(R) {
   let h = `<div class="muted small">Tap a name to copy it. Each player in one lineup per platform (one stat), max ${R.const.per_game} per game. Sorted by win % of the stat/side × minutes band. Green = win ≥ ${f1(hi)}%.</div>`;
   h += `<div class="notice small">${esc(String(R.const.warning).replace(/^⚠️\s*/, ''))}</div>`;
   if (!R.n_qualifying) return h + '<div class="notice">No qualifying recommended plays in this run.</div>';
+  const norep = S.lview === 'norep' && R.no_repeat;
+  if (R.no_repeat) h += '<div class="seg" role="group" aria-label="View">' + [['app', 'By app'], ['norep', 'No repeats']].map(([v, t]) =>
+    `<button data-lview="${v}" aria-pressed="${(v === 'norep') === !!norep}">${t}</button>`).join('') + '</div>';
+  if (norep) return h + noRepeats(R, hi);
   const plats = R.lineups.map(([plat]) => plat);
   const firstFull = (R.lineups.find(([, ls]) => ls.length) || R.lineups[0])[0];
   const pick = plats.includes(S.plat) ? S.plat : firstFull;
@@ -615,6 +621,19 @@ function lineupsPanel(R) {
   h += `<div class="sec">🪑 Leftovers: qualified but not in any lineup (${R.leftovers.length})</div>`;
   h += R.leftovers.length ? R.leftovers.map(p => playRow(p, p.plt, hi)).join('') : '<div class="muted small">None.</div>';
   return h;
+}
+
+// Each app only gets players the apps before it didn't use (PE_NBA.no_repeat_lineups)
+function noRepeats(R, hi) {
+  const { lineups, leftovers } = R.no_repeat;
+  const none = lineups.filter(([, ls]) => !ls.length).map(([plat]) => plat);
+  let h = `<div class="muted small">${lineups.map(([plat]) => esc(plat)).join(' → ')}: each app only gets players the apps before it didn't use in a full lineup. ↩ = used on an earlier app, back on a stat that doesn't overlap.</div>`;
+  if (none.length) h += `<div class="notice">No full ${R.const.slip}-pick lineup from the players left on ${esc(none.join(', '))}.</div>`;
+  for (const [plat, ls] of lineups) ls.forEach((lu, i) => {
+    h += `<div class="sec">📋 ${esc(plat)} · Lineup ${i + 1}</div>` + lu.map((p, j) => playRow(p, j + 1, hi)).join('');
+  });
+  h += `<div class="sec">🪑 Leftovers: players in no lineup above (${leftovers.length})</div>`;
+  return h + (leftovers.length ? leftovers.map(p => playRow(p, p.plt, hi)).join('') : '<div class="muted small">None.</div>');
 }
 
 function checkPanel(R) {
@@ -789,6 +808,8 @@ function fallback(t) {
   document.body.removeChild(ta);
 }
 $('panel').addEventListener('click', e => {
+  const v = e.target.closest('button[data-lview]');
+  if (v) { S.lview = v.dataset.lview; store.set(K.lview, S.lview); renderPlays(); return; }
   const p = e.target.closest('button[data-plat]');
   if (p) { S.plat = p.dataset.plat; store.set(K.plat, S.plat); renderPlays(); return; }
   const b = e.target.closest('.nm');
