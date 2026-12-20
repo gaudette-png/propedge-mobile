@@ -13,14 +13,14 @@
 /* Layout: one phone-width column. Controls on top, then one card per game at the half, then the rest of the slate */
 :root {
   --bg: #f3f5f7; --card: #ffffff; --fg: #17202a; --muted: #5c6875; --line: #d9dfe5; --accent: #1f5fbf;
-  --hot: #b4441a; --hot-bg: #fbe9df; --cold: #1f5fbf; --cold-bg: #e2ebf8;
+  --under: #6a3d9e; --under-bg: #eee6f8;
   --ok: #1d7a46; --ok-bg: #e3f3ea; --warn: #7a5b00; --warn-bg: #fbf1d4; --bad: #b3261e; --bad-bg: #fbe7e5;
   --sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root {
   --bg: #0f1419; --card: #182029; --fg: #e6ebf0; --muted: #93a1af; --line: #2a3540; --accent: #6ea2f0;
-  --hot: #f29a6b; --hot-bg: #3a2418; --cold: #7fb0f2; --cold-bg: #1a2a40;
+  --under: #c6a6ef; --under-bg: #2c2142;
   --ok: #6fd39a; --ok-bg: #173325; --warn: #e8c766; --warn-bg: #352c12; --bad: #f2948c; --bad-bg: #3a1c1a; color-scheme: dark } }
 html { background: var(--bg); padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--sans);
@@ -51,53 +51,71 @@ details summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
 .keyrow { margin-top: 8px; }
 
 /* Game cards */
-.game h2, .game-best h2 { font-size: 1rem; margin: 0; font-variant-numeric: tabular-nums; }
+.game h2 { font-size: 1rem; margin: 0; font-variant-numeric: tabular-nums; }
 .tag { font: 600 0.7rem var(--mono); letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; background: var(--ok-bg); color: var(--ok); white-space: nowrap; }
 .tag.late { background: var(--warn-bg); color: var(--warn); }
-.listhead { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
-.chip { font: 600 0.72rem var(--mono); letter-spacing: 0.05em; padding: 2px 8px; border-radius: 6px; }
-.chip.HOT { background: var(--hot-bg); color: var(--hot); }
-.chip.COLD { background: var(--cold-bg); color: var(--cold); }
-.chip.RAW { background: var(--warn-bg); color: var(--warn); }
-.tablewrap { overflow-x: auto; margin: 0 -4px; }
-table { border-collapse: collapse; width: 100%; font: 0.8rem/1.35 var(--mono); font-variant-numeric: tabular-nums; }
-th { font-weight: 600; color: var(--muted); font-size: 0.68rem; text-align: right; padding: 2px 4px; white-space: nowrap; }
-th:first-child { text-align: left; }
-td { padding: 3px 4px; text-align: right; white-space: nowrap; }
-td:first-child { text-align: left; }
-tr.player td { text-align: left; padding-top: 9px; font-family: var(--sans); font-size: 0.85rem; white-space: normal; }
-tr.player:first-child td { padding-top: 3px; }
-tr.player b { font-weight: 600; }
-tr.player .meta { color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
-tr.player .foul { color: var(--bad); font-weight: 600; }
-/* Starter / Bench (from ESPN's box score) and the minutes sit right after the name (v1.11) */
-.role { font: 600 0.66rem var(--mono); letter-spacing: 0.05em; text-transform: uppercase; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--muted); color: var(--muted); white-space: nowrap; }
-.role.S { background: var(--fg); border-color: var(--fg); color: var(--card); }
-tr.player .mins { font-weight: 600; white-space: nowrap; }
-td.over { font-weight: 600; }
-tr.yes td { background: var(--ok-bg); }
-tr.yes td:first-child { border-radius: 6px 0 0 6px; }
-tr.yes td:last-child { border-radius: 0 6px 6px 0; }
-td.bet.ok { color: var(--ok); font-weight: 600; }
-td.bet, td.live { color: var(--muted); }
-td.live.has { color: var(--fg); }
+.chip { display: inline-block; margin: 0; font-weight: 600; font-size: 0.85rem; padding: 3px 10px; border-radius: 6px; background: var(--bg); color: var(--fg); white-space: nowrap; }
+.chip.O { background: var(--ok-bg); color: var(--ok); }
+.chip.U { background: var(--under-bg); color: var(--under); }
+.chip.now { background: var(--fg); color: var(--card); }   /* neither green nor purple: those mean Over and Under */
+.foul { color: var(--bad); font-weight: 600; }
+.ov { color: var(--ok); }
+.un { color: var(--under); }
+
+/* Shortlist: what to bet now, then what to check in the app, from every game in the scan */
+.short { gap: 6px; }
+.short h2.chip { justify-self: start; font-size: 0.95rem; }
+.short h2.chip:not(:first-child) { margin-top: 10px; }
+.list { margin: 0; padding: 0; list-style: none; }
+.list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
+.list > li:first-child { border-top: 0; }
+.list .play { font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.list .play > :not(.chip) { font-weight: 400; }
+.list .rate { font-weight: 600; white-space: nowrap; }
+.list .why { grid-column: 1 / -1; font-size: 0.82rem; color: var(--muted); }
+.list a { color: var(--accent); }
+.list.check li, .checkhead { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px; gap: 2px 8px; align-items: baseline; }
+.list.check li > .n, .checkhead > :not(:first-child) { text-align: right; }
+.list.check .n { font-weight: 600; font-variant-numeric: tabular-nums; }
+.checkhead { font-size: 0.75rem; line-height: 1.25; font-weight: 600; }
+.short details > .list { border-top: 1px solid var(--line); }
+
+/* Game cards: a one-line summary that opens into the cheat sheet */
+.game > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 10px; align-items: baseline; }
+.game > summary::-webkit-details-marker { display: none; }
+.game > summary::after { content: "▾"; color: var(--muted); }
+.game[open] > summary::after { content: "▴"; }
+.game > summary .counts { grid-column: 1 / -1; grid-row: 2; font-weight: 400; font-size: 0.82rem; color: var(--muted); }
+.game > :not(summary) { margin-top: 8px; }
+.sheet { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 0.75rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.sheet th, .sheet td { padding: 4px 1px; text-align: center; vertical-align: middle; font-weight: 400; }
+.sheet thead th { color: var(--muted); font-size: 0.72rem; font-weight: 600; }
+.sheet th:first-child { text-align: left; padding-left: 0; width: 27%; }
+.sheet tbody tr:not(.more) > * { border-top: 1px solid var(--line); }
+.sheet td > span { display: block; }
+.sheet .ov, .sheet .un { font-weight: 600; }
+.sheet .dim { color: var(--muted); font-weight: 400; }
+.sheet .sq { display: inline-block; padding: 1px 2px; min-width: 26px; border-radius: 5px; background: var(--bg); color: var(--muted); }
+.sheet .sq > span { display: block; }
+.sheet .sq.O { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+.sheet .sq.U { background: var(--under-bg); color: var(--under); font-weight: 600; }
+.sheet button { all: unset; cursor: pointer; display: block; width: 100%; font: 600 0.82rem/1.3 var(--sans); overflow-wrap: anywhere; }
+.sheet button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sheet .mins { display: block; font-weight: 400; font-size: 0.72rem; color: var(--muted); }
+.sheet .first { display: none; }
+.sheet .more td { text-align: left; padding: 2px 0 10px; }
+.more .meta, .more .limits { font-size: 0.78rem; color: var(--muted); }
+.nums { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 4px; font-size: 0.85rem; }
+.nums > :not(:first-child) { text-align: right; }
+.nums.head { font-size: 0.75rem; color: var(--muted); margin-top: 3px; }
+.limits + .nums { margin-top: 6px; }
 .skip { font-size: 0.88rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .slate { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; font: 0.85rem var(--mono); }
 .legend { font-size: 0.82rem; color: var(--muted); display: grid; gap: 6px; }
 .legend p { margin: 0; }
-/* Best plays: every ✅ from all the games scanned */
-.best { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.best li { background: var(--ok-bg); border-radius: 8px; padding: 8px 10px; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; }
-.best .play { font-weight: 600; }
-.best .rate { font: 600 0.95rem var(--mono); color: var(--ok); white-space: nowrap; }
-.best .why { grid-column: 1 / -1; font-size: 0.82rem; color: var(--muted); }
-.best .foul { color: var(--bad); font-weight: 600; }
-.best a { color: var(--accent); }
-/* Short reading guide: samples look like the table cells they explain */
-.guide { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: baseline; font-size: 0.82rem; }
-.guide dt { font: 0.8rem var(--mono); color: var(--muted); white-space: nowrap; }
-.guide dt.ok { background: var(--ok-bg); color: var(--ok); font-weight: 600; padding: 1px 6px; margin-left: -6px; border-radius: 6px; }
-.guide dt.foul { color: var(--bad); font: 600 0.78rem var(--sans); }
+/* Short reading guide: the labels are the ones the results use */
+.guide { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: baseline; font-size: 0.82rem; }
+.guide dt .chip { font-size: 0.78rem; padding: 2px 8px; }
 .guide dd { margin: 0; }
 #results { display: grid; gap: 12px; min-width: 0; }
 footer { text-align: center; font-size: 0.8rem; }
@@ -106,11 +124,14 @@ footer a { color: var(--accent); }
 @media (min-width: 1000px) {
   main { max-width: 1240px; }
   main > :not(#results) { width: 100%; max-width: 620px; box-sizing: border-box; justify-self: center; }
+  .sheet { font-size: 0.9rem; }
+  .sheet .sq { padding: 1px 8px; }
+  .sheet thead th { font-size: 0.8rem; }
+  .sheet button { font-size: 0.92rem; }
+  .sheet .mins { font-size: 0.78rem; }
+  .sheet .first { display: inline; }
   #results { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   #results > :not(.game) { grid-column: 1 / -1; width: 100%; max-width: 620px; box-sizing: border-box; justify-self: center; }
-  table { font-size: 0.9rem; }
-  th { font-size: 0.75rem; }
-  tr.player td { font-size: 0.95rem; }
 }
 </style>
 </head>
@@ -133,14 +154,14 @@ footer a { color: var(--accent); }
     <div class="notice" id="sswarn" hidden></div>
     <button id="scan">Scan games</button>
     <label class="opts"><input type="checkbox" id="lines" checked> Pick6 live lines (up to about 5 Odds API credits per game)</label>
-    <label class="opts"><input type="checkbox" id="late"> Show 2nd-half games (current stats, no Bet)</label>
+    <label class="opts"><input type="checkbox" id="late"> Show 2nd-half games (current stats, no picks)</label>
     <details id="settings">
       <summary>Settings</summary>
       <div class="keyrow" id="keyrow"><label for="key">Odds API key (kept on this phone only)<input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="Paste key"></label></div>
       <div class="settings">
         <label for="margin">Close game ≤<input type="number" id="margin" inputmode="numeric" min="0"></label>
-        <label for="hotpct">Hot ≥ % of proj<input type="number" id="hotpct" inputmode="numeric" min="0"></label>
-        <label for="coldpct">Cold ≤ % of proj<input type="number" id="coldpct" inputmode="numeric" min="0"></label>
+        <label for="hotpct">Fast start ≥ % of proj<input type="number" id="hotpct" inputmode="numeric" min="0"></label>
+        <label for="coldpct">Slow start ≤ % of proj<input type="number" id="coldpct" inputmode="numeric" min="0"></label>
       </div>
       <p class="muted small" id="settingsnote" style="margin:8px 0 0">Defaults 10 / 55 / 35, same as the Mac scanner. Tip: pick all of tonight's SaberSim files at once (Main, Night, After-Hours); the newest file wins for each player.</p>
     </details>
@@ -157,38 +178,42 @@ footer a { color: var(--accent); }
     <div class="muted small" id="loghelp">AirDrop it to the Mac, then run grade_halftime_nba.py there.</div>
   </section>
 
-  <section class="card" aria-label="Which plays to look at">
+  <details class="card" id="guide" open>
+    <summary>How to read the results</summary>
     <dl class="guide">
-      <dt class="ok">✅ U 61%</dt><dd><b>The scanner's picks</b>: 60% or better at Pick6's line (O = Over, U = Under).</dd>
-      <dt>O 52%</dt><dd>Too close to call. Skip it.</dd>
-      <dt>–</dt><dd>No Pick6 line in the feed. Check the app: Over if its line is at <b>O ≤</b> or lower, Under if it's at <b>U ≥</b> or higher, skip anything between.</dd>
-      <dt class="foul">3 PF ⚠️</dt><dd>Foul trouble: be careful with his Overs, even green ones.</dd>
+      <dt><span class="chip now">Bet now</span></dt><dd>Pick6 has a line, and the scanner gives that side a 60% chance or better. Best chance first.</dd>
+      <dt><span class="chip">Check in the app</span></dt><dd>No line in the feed, so look it up. At or below the <b class="ov">green number</b>, the Over is a bet. At or above the <b class="un">purple number</b>, the Under is. In between, skip it.</dd>
+      <dt><span class="chip">Each game</span></dt><dd>Tap a game for every play in one table, then tap a player for his full numbers.</dd>
+      <dt><span class="foul">3 fouls</span></dt><dd>Foul trouble: be careful with his Overs, even the ones listed as bets.</dd>
     </dl>
-    <div class="muted small">Based on past games, not yet proven against real Pick6 lines.</div>
-  </section>
+    <div class="muted small" style="margin-top:8px">Based on past games, not yet proven against real Pick6 lines.</div>
+  </details>
 
   <div id="results">
     <section class="card"><p class="muted" style="margin:0">Tap <b>Scan games</b> when a game is at halftime or has 3:00 or less left in the 2nd quarter. Games in the 2nd half are only listed unless you tick <b>Show 2nd-half games</b>. The rest of tonight's slate is listed with tip times.</p></section>
   </div>
 
   <details class="card">
-    <summary>What every column means</summary>
+    <summary>What everything means</summary>
     <div class="legend">
-      <p><b>Best plays</b>: every ✅ from all the games in this scan, highest Bet first. Overs on players with 3+ fouls go last.</p>
-      <p><b>Fair</b>: expected finish, from his 1st half, SaberSim's rate and the 2nd-half minutes players like him get.</p>
-      <p><b>O ≤ / U ≥</b>: the lines where the Over, or the Under, is 60% or better. Use them for lines you read off the app.</p>
-      <p><b>Live</b>: Pick6's live line (one number = both sides; blank = not posted, check the app). Pick6 posts only some players and stats live.</p>
-      <p><b>Bet</b>: chance of the better side at that line, at the half or with 3:00 or less left in the 2nd (not in the 2nd half). ✅ at 60%+, highlighted green; shown up to 90%. Not yet checked against real Pick6 lines: the line log is for that.</p>
-      <p><b>Starter / Bench</b>: who started tonight, from the box score. Next to it, 1H minutes / projected minutes and the share.</p>
+      <p><b>Bet now</b>: every bet from all the games in this scan, best chance first. Overs on players with 3+ fouls go last.</p>
+      <p><b>Check in the app</b>: rebounds and assists without a Pick6 line. They go first because, on 12/18 and 12/19, 16 of the 27 lines Pick6 did post for them rated as bets, against 11 of 51 for points. The closer together the two numbers, the higher it's listed.</p>
+      <p><b>Game tables</b>: top number green = Over at or below it, bottom number purple = Under at or above it. A filled box is a bet. "Skip" is a Pick6 line that's too close to call.</p>
+      <p><b>%</b>: the chance that side wins at Pick6's line, at the half or with 3:00 or less left in the 2nd. A bet needs 60%, or more when it pays less than usual (and less when it pays more). Shown up to 90%. Not yet checked against real Pick6 lines: the line log is for that.</p>
+      <p><b>So far</b>: his stat right now. <b>Projected</b>: SaberSim's full-game projection from before the game.</p>
+      <p><b>Finish</b>: where he should end up on average, from his 1st half, SaberSim's rate and the 2nd-half minutes players like him get. A few big halves pull an average up, so a little more than half of players land under it. That's why an Over needs more room below the finish than an Under needs above it.</p>
+      <p><b>Green and purple numbers</b>: the lines where the Over, or the Under, is 60% or better at the usual payout.</p>
+      <p><b>Minutes</b>: played so far, of what SaberSim projected for the game. <b>Starter / Bench</b> is tonight's, from the box score.</p>
+      <p><b>Fast start / slow start</b>: well ahead of or behind his projection. It's why he's listed, not which side to bet: Pick6 moves its line after both. Everyone else is listed only for stats Pick6 has a line for, since an edge doesn't need a fast or slow start.</p>
       <p id="logabout"><b>Line log</b>: each scan saves every Pick6 line it got, blowouts and quiet games included. Send log shares the rows not sent yet as a file; AirDrop it to the Mac to be graded. Rows stay here for 7 days after you send them.</p>
-      <p><b>Order</b>: players with a ✅ first, then by 1H minutes ÷ projected minutes: 55–60%, 50–55%, 60%+, under 50%. 3+ fouls go last (their Overs do worse). Each player shows two stats, the ones with a Pick6 line first.</p>
+      <p><b>Order in a game</b>: players with a bet, then ones to check, then the rest by minutes played ÷ projected: 55–60%, 50–55%, 60%+, under 50%. 3+ fouls go last in each.</p>
     </div>
   </details>
 
   <footer class="muted"><a href="#demo" id="demolink">Demo on last night</a> · <a href="test.html">Connection test</a> · <a href="../">PropEdge Mobile</a></footer>
 </main>
 
-<script src="logic.js?v=1.13"></script>
+<script src="logic.js?v=1.15"></script>
 <script>
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
 const ODDS = 'https://api.the-odds-api.com/v4/sports/basketball_nba';
@@ -197,8 +222,11 @@ const ODDS = 'https://api.the-odds-api.com/v4/sports/basketball_nba';
 const LOCAL = ['localhost:8502', '127.0.0.1:8502'].includes(location.host);
 const LOCAL_HEADERS = { 'X-PropEdge': '1' };
 const $ = id => document.getElementById(id);
-const STAT_SHORT = { 'Points': 'Pts', 'Rebounds': 'Reb', 'Assists': 'Ast', 'Threes': '3PM', 'Pts+Rebs': 'P+R',
-  'Pts+Asts': 'P+A', 'Rebs+Asts': 'R+A', 'Pts+Rebs+Asts': 'PRA' };
+const STAT_WORDS = { 'Points': 'points', 'Rebounds': 'rebounds', 'Assists': 'assists', 'Threes': 'threes', 'Pts+Rebs': 'pts+reb',
+  'Pts+Asts': 'pts+ast', 'Rebs+Asts': 'reb+ast', 'Pts+Rebs+Asts': 'pts+reb+ast' };
+const STAT_HEADS = { 'Rebounds': 'Reb', 'Assists': 'Ast', 'Points': 'Pts', 'Threes': '3s', 'Rebs+Asts': 'R+A', 'Pts+Rebs': 'P+R', 'Pts+Asts': 'P+A', 'Pts+Rebs+Asts': 'PRA' };   // cheat sheet columns, in order
+const SIDE = { O: 'Over', U: 'Under' };
+const cap = t => t[0].toUpperCase() + t.slice(1);
 
 // ------------------------------------------------------------------ storage
 const store = {
@@ -408,98 +436,214 @@ async function sendLog() {
 $('sendlog').addEventListener('click', sendLog);
 
 // ------------------------------------------------------------------ render
-function renderList(players, kind, withLines) {
-  const frag = document.createDocumentFragment();
-  const head = el('div', 'listhead');
-  head.append(el('span', `chip ${kind}`, kind === 'RAW' ? 'RAW 1H (no SaberSim)' : kind),
-    el('span', 'muted small', kind === 'HOT' ? 'well ahead of projection' : kind === 'COLD' ? 'well behind projection' : ''));
-  frag.append(head);
-  const wrap = el('div', 'tablewrap'), table = el('table');
-  const thead = el('tr');
-  // Live sits right after 1H (v1.10); Bet stays last
-  const cols = kind === 'RAW' ? ['Stat', '1H']
-    : ['Stat', '1H', ...(withLines ? ['Live'] : []), 'Proj', 'Fair', 'O ≤', 'U ≥', ...(withLines ? ['Bet'] : [])];
-  cols.forEach(c => thead.append(el('th', null, c)));
-  table.append(thead);
-  const ncol = cols.length;
-  for (const pl of players) {
-    const tr = el('tr', 'player'), td = el('td');
-    td.colSpan = ncol;
-    td.append(el('b', null, `${pl.n}. ${pl.name}`), document.createTextNode(' '),
-      el('span', `role ${pl.starter ? 'S' : 'B'}`, pl.starter ? 'Starter' : 'Bench'), document.createTextNode(' '));
-    const mins = (pl.ssMin !== null ? `${Math.round(pl.min)}/${Math.round(pl.ssMin)} min` : `${Math.round(pl.min)} min`)
-      + (pl.share !== null ? ` · ${Math.round(pl.share * 100)}%` : '');
-    td.append(el('span', 'mins', mins), document.createTextNode(' '));
-    td.append(el('span', 'meta', [pl.team, `FG ${pl.fgm}-${pl.fga}`].join(' · ')));
-    if (pl.fouls) td.append(document.createTextNode(' '), el('span', 'foul', `${pl.pf} PF ⚠️`));
-    tr.append(td); table.append(tr);
-    for (const r of pl.plays) {
-      const row = el('tr', r.ok ? 'yes' : '');
-      row.append(el('td', null, STAT_SHORT[r.stat] || r.stat), el('td', null, r.h1));
-      if (kind !== 'RAW') {
-        if (withLines) row.append(el('td', 'live' + (r.live ? ' has' : ''), r.live || '–'));
-        row.append(el('td', null, r.proj.toFixed(1)), el('td', null, r.fair.toFixed(1)), el('td', 'over', r.over === null ? '–' : r.over.toFixed(1)), el('td', 'over', r.under.toFixed(1)));
-        if (withLines) row.append(el('td', 'bet' + (r.ok ? ' ok' : ''), r.rate === null ? '' : `${r.ok ? '✅ ' : ''}${r.side} ${r.rate}%`));
-      }
-      table.append(row);
+// Overs on players with 3+ fouls go last, since those hit less often than the % says
+const byChance = (a, b) => (a.pl.fouls && a.play.side === 'O') - (b.pl.fouls && b.play.side === 'O') || b.play.rate - a.play.rate;
+
+// Pick6's line in words: 'Line 21.5', 'Over 7.5, under 6.5', 'Over 7.5 only', with the payout when it isn't 1x
+function lineWords(ln) {
+  const pays = s => (ln[s + 'M'] ?? 1) !== 1 ? ` (pays ${ln[s + 'M']}x)` : '';
+  if (ln.O != null && ln.U != null) {
+    return ln.O === ln.U && !pays('O') && !pays('U') ? `Line ${ln.O}` : `Over ${ln.O}${pays('O')}, under ${ln.U}${pays('U')}`;
+  }
+  return ln.O != null ? `Over ${ln.O}${pays('O')} only` : `Under ${ln.U}${pays('U')} only`;
+}
+const limitWords = p => (p.over === null ? '' : `over at ${p.over.toFixed(1)} or lower, `) + `under at ${p.under.toFixed(1)} or higher`;
+
+const minWords = pl => pl.ssMin === null ? `${Math.round(pl.min)} min` : `${Math.round(pl.min)} of ${Math.round(pl.ssMin)} min`;
+const foulTag = pl => el('span', 'foul', `${pl.pf} fouls ⚠️`);
+
+// Worth looking up first when Pick6's feed has no line: on 12/18-12/19, 16 of the 27 lines it
+// did have for these rated 60%+, against 11 of 51 for points. Closest limits first (docs/NBA.md).
+const CHECK_STATS = ['Rebounds', 'Assists'];
+const gap = p => p.over === null ? Infinity : p.under - p.over;
+const byGap = (a, b) => a.pl.fouls - b.pl.fouls || (gap(a.play) === gap(b.play) ? 0 : gap(a.play) - gap(b.play));
+
+// Every HOT and COLD play of a game, plus everyone else's plays Pick6 has a line for (other):
+// [{pl, play, ln, start}], players in HT.buildList's order.
+// HOT and COLD only decide who shows up: Pick6 moves its line after a fast or slow start, so
+// neither says which side to bet. ln = Pick6's line or null.
+function gameEntries(hot, cold, other, lines, flag) {
+  const out = [];
+  for (const [rows, kind, start] of [[hot, 'HOT', 'fast start'], [cold, 'COLD', 'slow start'], [other, 'OTHER', '']]) {
+    for (const pl of HT.buildList(rows, kind, lines, flag)) for (const r of rows.filter(r => r.p.name === pl.name)) {
+      const ln = (lines && lines[HT.normalizeName(pl.name) + '|' + r.stat]) || null;
+      out.push({ pl, ln, start, play: { row: r, stat: r.stat, h1: r.h1, proj: r.proj, fair: r.fair, over: HT.overMax(r), under: HT.underMin(r),
+        side: '', rate: null, ok: false, ...(ln ? HT.liveCols(r, lines, flag) : {}) } });
     }
   }
-  wrap.append(table); frag.append(wrap);
-  return frag;
+  return out;
+}
+const isCheck = e => !e.ln && CHECK_STATS.includes(e.play.stat);
+
+// One cheat sheet cell: a bet, a line that's too close, or the two limits. rated = false in the 2nd half
+function sheetCell(e, rated) {
+  const td = el('td');
+  if (!e) return td;
+  const { play, ln } = e, two = (a, b, ca, cb) => [el('span', ca, a), el('span', cb, b)];
+  if (rated && ln) {
+    const box = el('span', `sq ${play.ok ? play.side : ''}`), line = String(ln[play.side] ?? ln.O ?? ln.U);
+    box.append(...(play.ok ? two(SIDE[play.side], line) : two(line, 'skip')));
+    td.append(box);
+  } else td.append(...two(play.over === null ? '–' : play.over.toFixed(1), play.under.toFixed(1), rated ? 'ov' : 'dim', rated ? 'un' : 'dim'));
+  return td;
 }
 
+// A player's full numbers, under his cheat sheet row
+function playerDetail(es, rated) {
+  const pl = es[0].pl, box = document.createDocumentFragment(), starts = new Set(es.map(e => e.start).filter(Boolean));
+  const meta = el('div', 'meta', [pl.starter ? 'Starter' : 'Bench', pl.team, `FG ${pl.fgm}-${pl.fga}`,
+    minWords(pl) + (pl.share !== null ? ` (${Math.round(pl.share * 100)}%)` : ''), ...(starts.size === 1 ? starts : [])].join(' · '));
+  if (pl.fouls) meta.append(' · ', foulTag(pl));
+  const head = el('div', 'nums head');
+  for (const t of ['', 'So far', 'Projected', 'Finish']) head.append(el('span', null, t));
+  box.append(meta, head);
+  for (const { play, ln } of es) {
+    const row = el('div', 'nums');
+    for (const t of [cap(STAT_WORDS[play.stat]), play.h1, play.proj.toFixed(1), play.fair.toFixed(1)]) row.append(el('span', null, t));
+    box.append(row, el('div', 'limits', cap(limitWords(play))));
+    if (ln) box.append(el('div', 'limits', `Pick6: ${lineWords(ln).replace('Line ', '')}` + (!rated ? '' : play.rate === null ? ', already past it'
+      : `, ${SIDE[play.side].toLowerCase()} ${play.rate}%${play.ok ? '' : ', skip'}`)));
+  }
+  return box;
+}
+
+// Cheat sheet: one row per player, one column per stat; tap a player for his full numbers
+function cheatSheet(entries, rated) {
+  const players = new Map();
+  for (const e of entries) {
+    const k = e.pl.name + '|' + e.pl.team;
+    if (!players.has(k)) players.set(k, []);
+    players.get(k).push(e);
+  }
+  const tier = es => !rated ? 0 : es.some(e => e.play.ok) ? 0 : es.some(isCheck) ? 1 : 2;
+  const order = [...players.values()].sort((a, b) => tier(a) - tier(b) || a[0].pl.fouls - b[0].pl.fouls);
+  const cols = Object.keys(STAT_HEADS).filter(c => entries.some(e => e.play.stat === c));
+  const table = el('table', 'sheet'), thead = el('thead'), tbody = el('tbody'), hr = el('tr');
+  hr.append(el('th', null, 'Player'), ...cols.map(c => el('th', null, STAT_HEADS[c])));
+  thead.append(hr);
+  const last = n => n.split(' ').slice(1).join(' ') || n;
+  for (const es of order) {
+    const pl = es[0].pl, tr = el('tr'), th = el('th'), btn = el('button'), more = el('tr', 'more'), td = el('td');
+    const same = order.filter(o => last(o[0].pl.name) === last(pl.name)).length > 1;   // two Williamses: show first names
+    const first = pl.name.slice(0, pl.name.length - last(pl.name).length);
+    if (first) btn.append(el('span', same ? '' : 'first', first));
+    btn.append(last(pl.name), el('span', 'mins', minWords(pl)));
+    if (pl.fouls) btn.append(foulTag(pl));
+    btn.setAttribute('aria-expanded', 'false');
+    more.hidden = true; td.colSpan = cols.length + 1;
+    btn.addEventListener('click', () => {
+      if (!td.childNodes.length) td.append(playerDetail(es, rated));
+      more.hidden = !more.hidden;
+      btn.setAttribute('aria-expanded', String(!more.hidden));
+    });
+    th.append(btn); more.append(td);
+    tr.append(th, ...cols.map(c => sheetCell(es.find(e => e.play.stat === c), rated)));
+    tbody.append(tr, more);
+  }
+  table.append(thead, tbody);
+  return table;
+}
+
+// No SaberSim file: big 1st halves only
+function rawList(players) {
+  const ul = el('ul', 'list');
+  for (const pl of players) {
+    const li = el('li'), why = el('div', 'why', [pl.starter ? 'Starter' : 'Bench', pl.team, `FG ${pl.fgm}-${pl.fga}`, minWords(pl)].join(' · '));
+    if (pl.fouls) why.append(' · ', foulTag(pl));
+    li.append(el('b', null, pl.name), el('span', null, pl.plays.map(p => `${p.h1} ${STAT_WORDS[p.stat]}`).join(', ')), why);
+    ul.append(li);
+  }
+  return ul;
+}
+
+const openGames = new Set();   // games left open stay open on the next scan
+// A game's card: the summary line always shows, the rest opens on tap
 function gameCard(g, box, late, demo, near) {
-  const card = el('section', 'card game');
+  const card = el('details', 'card game'), sum = el('summary');
   const a = box.teamPts[g.away] || 0, h = box.teamPts[g.home] || 0;
-  const bar = el('div', 'bar');
-  bar.append(el('h2', null, `${g.away} ${a} – ${g.home} ${h}`),
+  sum.append(el('h2', null, `${g.away} ${a} – ${g.home} ${h}`),
     el('span', 'tag' + (late ? ' late' : ''), demo ? 'Demo: final' : late === 'current' ? 'Q3+: current stats' : late ? '2nd half' : near ? g.text : 'Halftime'));
-  card.append(bar);
+  card.append(sum);
+  card.open = !!late || openGames.has(g.label);   // 2nd-half games have nothing on the shortlist, so they start open
+  card.addEventListener('toggle', () => card.open ? openGames.add(g.label) : openGames.delete(g.label));
   if (near) card.append(el('div', 'muted small', 'Half not over: stats so far. Pick6 lines can move during play.'));
   if (late) card.append(el('div', 'notice', late === 'current'
-    ? '2nd half under way: these are CURRENT stats, not halftime, and lines have moved. No Bet ratings.'
-    : '2nd half under way, lines have moved. No Bet ratings.'));
+    ? '2nd half under way: these are CURRENT stats, not halftime, and lines have moved. No picks.'
+    : '2nd half under way, lines have moved. No picks.'));
   return card;
 }
 
 // ------------------------------------------------------------------ scan
-// One card for the whole scan: every ✅ from every game, highest Bet first. Overs on
-// players with 3+ fouls go last, since those hit less often than Bet says.
-// best = [{g, near, card, pl, play, line, mult}]; rated = plays that got a Bet;
-// failed = games whose Pick6 lines didn't load.
-function drawBest(card, best, rated, failed, scanning) {
-  const over3 = b => b.pl.fouls && b.play.side === 'O' ? 1 : 0;
-  best.sort((a, b) => over3(a) - over3(b) || b.play.rate - a.play.rate);
-  card.replaceChildren(el('h2', null, best.length ? `Best plays (${best.length})` : 'Best plays'));
+// The card on top: what to bet now, then what to look up in the app, from every game.
+// list = {best, checks, plays, rated, failed, off}: best and checks = [{g, card, pl, play, ln}];
+// plays = how many were found; rated = how many got a %; failed = games whose Pick6 lines didn't load; off = why no lines were fetched.
+const CHECKS_SHOWN = 6;
+let moreChecks = false;
+function drawShortlist(card, list, scanning) {
+  const { best, checks, plays, rated, failed, off } = list;
+  const numbers = ({ pl, play }) => `${play.h1} so far · proj ${play.proj.toFixed(1)} · finish ${play.fair.toFixed(1)} · ${minWords(pl)}`;
+  const gameLink = ({ g, card: gcard }, text = g.label) => {
+    const a = el('a', null, text);
+    a.title = g.label;
+    a.href = '#';
+    a.addEventListener('click', e => { e.preventDefault(); gcard.open = true; gcard.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    return a;
+  };
+  best.sort(byChance); checks.sort(byGap);
+
+  card.replaceChildren(el('h2', 'chip' + (best.length ? ' now' : ''), best.length ? `Bet now (${best.length})` : 'Bet now: none'));
   if (best.length) {
-    const ul = el('ol', 'best');
-    best.forEach(({ g, near, card: gcard, pl, play, line, mult }, i) => {
-      const over = play.side === 'O', li = el('li'), why = el('div', 'why');
-      li.append(el('span', 'play', `${i + 1}. ${pl.name} ${over ? 'Over' : 'Under'} ${line} ${STAT_SHORT[play.stat] || play.stat}`),
-        el('span', 'rate', `✅ ${play.rate}%`));
-      const link = el('a', null, g.label);
-      link.href = '#';
-      link.addEventListener('click', e => { e.preventDefault(); gcard.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    const ul = el('ol', 'list bets');
+    best.forEach((b, i) => {
+      const { pl, play, ln } = b, over = play.side === 'O', line = ln[play.side], mult = ln[play.side + 'M'] ?? 1;
+      const li = el('li'), why = el('div', 'why'), name = el('span', 'play', `${i + 1}. ${pl.name}`);
+      name.append(el('span', `chip ${play.side}`, `${SIDE[play.side]} ${line} ${STAT_WORDS[play.stat]}`));
       const limit = over ? play.over : play.under;
-      why.append(link, ` · has ${play.h1}${near ? ' so far' : ' at the half'}, Fair ${play.fair.toFixed(1)}`);
+      why.append(gameLink(b), ` · ${numbers(b)}`);
       // The 60% lines assume a normal payout, so they're left out when this one isn't
       if (mult !== 1) why.append(` · pays ${mult}x`);
-      else if (limit !== null && limit !== line) why.append(` · still ✅ at ${limit.toFixed(1)} or ${over ? 'lower' : 'higher'}`);
-      if (pl.fouls) why.append(' · ', el('span', 'foul', `${pl.pf} PF ⚠️`));
-      li.append(why); ul.append(li);
+      else if (limit !== null && limit !== line) why.append(` · still a bet at ${limit.toFixed(1)} or ${over ? 'lower' : 'higher'}`);
+      if (pl.fouls) why.append(' · ', foulTag(pl));
+      li.append(name, el('span', `rate ${over ? 'ov' : 'un'}`, `${play.rate}%`), why);
+      ul.append(li);
     });
     card.append(ul);
     if (new Set(best.map(b => b.pl.name + b.pl.team)).size < best.length) {
       card.append(el('div', 'muted small', "Two plays on the same player mostly win or lose together, so don't count them as two."));
     }
-  } else if (!scanning && (rated || !failed.length)) {
-    card.append(el('div', 'skip', rated ? `No ✅ in this scan. ${rated} play${rated === 1 ? ' has' : 's have'} a Pick6 line, none at ${HT.LIVE_MIN_HIT}%.`
-      : 'No ✅ in this scan: none of the plays below has a Pick6 line right now.'));
+  } else if (!scanning && (off || rated || !failed.length)) {
+    card.append(el('div', 'skip', off && plays ? off : (rated ? `${rated} play${rated === 1 ? ' has' : 's have'} a Pick6 line, but ${rated === 1 ? "it's" : "they're"} too close to call.`
+      : plays ? 'None of the plays has a Pick6 line right now.' : 'No one stands out in a close game.')));
   }
-  if (failed.length) card.append(el('div', 'notice bad', `Pick6 lines didn't load for ${failed.join(', ')}, so ${failed.length === 1 ? "it isn't" : "they aren't"} covered here. Scan again.`));
+  if (failed.length) card.append(el('div', 'notice bad', `Pick6 lines didn't load for ${failed.join(', ')}. Scan again, or check the app.`));
+
+  if (checks.length) {
+    const head = el('div', 'checkhead');
+    head.append(el('span'), el('span', 'ov', 'Over at or below'), el('span', 'un', 'Under at or above'));
+    const row = c => {
+      const li = el('li'), name = el('span', 'play', c.pl.name), why = el('div', 'why');
+      name.append(el('span', null, STAT_WORDS[c.play.stat]));
+      why.append(gameLink(c, c.pl.team), ` · ${numbers(c)}`);
+      if (c.pl.fouls) why.append(' · ', foulTag(c.pl));
+      li.append(name, el('span', 'n ov', c.play.over === null ? '–' : c.play.over.toFixed(1)), el('span', 'n un', c.play.under.toFixed(1)), why);
+      return li;
+    };
+    const ul = el('ul', 'list check');
+    ul.append(...checks.slice(0, CHECKS_SHOWN).map(row));
+    card.append(el('h2', 'chip', `Check in the app (${checks.length})`), head, ul);
+    if (checks.length > CHECKS_SHOWN) {
+      const det = el('details'), more = el('ul', 'list check');
+      more.append(...checks.slice(CHECKS_SHOWN).map(row));
+      det.append(el('summary', null, `${checks.length - CHECKS_SHOWN} more to check`), more);
+      det.open = moreChecks;
+      det.addEventListener('toggle', () => { moreChecks = det.open; });
+      card.append(det);
+    }
+  }
   if (scanning) card.append(el('div', 'muted small', 'Still scanning…'));
 }
 
+let guideSeen = false;
 async function scan() {
   const btn = $('scan'), out = $('results');
   btn.disabled = true; btn.textContent = 'Scanning…';
@@ -537,9 +681,9 @@ async function scan() {
   const phase = new Map(games.map(g => [g, demo ? null : HT.halfPhase(g)]));
   const scanPhases = $('late').checked ? ['half', 'near', '2h'] : ['half', 'near'];
   const toScan = demo ? games.filter(g => g.status === 3) : games.filter(g => scanPhases.includes(phase.get(g)));
-  const best = [], failed = [], bestCard = el('section', 'card game-best');
-  let rated = 0;
-  if (wantLines && toScan.some(g => phase.get(g) !== '2h')) { drawBest(bestCard, best, rated, failed, true); out.append(bestCard); }
+  const short = { best: [], checks: [], plays: 0, rated: 0, failed: [], off: wantLines ? '' : demo ? 'The demo has no Pick6 lines.' : 'Pick6 lines are off, so nothing is rated.' };
+  const shortCard = el('section', 'card short');
+  if (Object.keys(ss).length && toScan.some(g => phase.get(g) !== '2h')) { drawShortlist(shortCard, short, true); out.append(shortCard); }
   for (const g of toScan) {
     let late = phase.get(g) === '2h';
     const near = phase.get(g) === 'near';
@@ -560,47 +704,49 @@ async function scan() {
     const { hot, cold, raw } = HT.evaluate(box.players, ss, rl, HT.gameElapsed(g, near, late === 'current'));
 
     // Lines: every game at (or near) the half, for the log (v1.12). 2nd-half games
-    // get them only to show next to HOT/COLD plays, as before.
+    // get them only to show next to the plays, as before.
     let lines = null;
     if (wantLines && (!late || (!blowout && (hot.length || cold.length)))) {
       try {
         lines = await pick6For(g);
         if (!Object.keys(lines).length && !blowout && (hot.length || cold.length)) card.append(el('div', 'notice', 'Pick6: no live lines posted for this game.'));
       } catch (e) {
-        if (!late) failed.push(g.label);
+        if (!late) short.failed.push(g.label);
         card.append(el('div', 'notice bad', `Pick6 live lines unavailable (${e.message}).`));
       }
     }
-    const flag = !late, shown = [];
-    const show = (rows, kind) => {
-      const list = HT.buildList(rows, kind, lines, flag);
-      for (const pl of list) for (const play of pl.plays) {
-        shown.push(play.row);
-        if (play.rate == null) continue;
-        rated++;
-        const ln = lines[HT.normalizeName(pl.name) + '|' + play.stat];
-        if (play.ok) best.push({ g, near, card, pl, play, line: ln[play.side], mult: ln[play.side + 'M'] ?? 1 });
-      }
-      card.append(renderList(list, kind, !!lines));
-    };
+    const flag = !late;
+    const other = flag && lines ? HT.otherLined(box.players, ss, rl, lines, HT.gameElapsed(g, near)) : [];
+    const shown = [];   // shown = the rows on screen; the log gives those a Bet
     if (blowout) { /* one line only */ }
     else if (!Object.keys(ss).length) {
-      if (raw.length) card.append(renderList(HT.buildList(raw, 'RAW', null, flag), 'RAW', false));
-      else card.append(el('div', 'skip', 'Close game, nothing stands out.'));
-    } else if (!hot.length && !cold.length) {
-      card.append(el('div', 'skip', 'Close game, nothing stands out.'));
+      card.open = true;
+      card.append(raw.length ? el('div', 'muted small', 'No SaberSim file: big 1st halves only, no picks.') : el('div', 'skip', 'Close game, nothing stands out.'));
+      if (raw.length) card.append(rawList(HT.buildList(raw, 'RAW', null, flag)));
+    } else if (!hot.length && !cold.length && !other.length) {
+      card.firstChild.append(el('span', 'counts', 'Close game, nothing stands out.'));
+      card.append(el('div', 'skip', 'No one is far enough ahead of or behind his projection.'));
     } else {
-      if (hot.length) show(hot, 'HOT');
-      if (cold.length) show(cold, 'COLD');
+      const entries = gameEntries(hot, cold, other, lines, flag), add = e => ({ ...e, g, card });
+      shown.push(...entries.map(e => e.play.row));
+      const bets = entries.filter(e => e.play.ok), checks = flag ? entries.filter(isCheck) : [];
+      short.best.push(...bets.map(add)); short.checks.push(...checks.map(add));
+      short.plays += entries.length;
+      short.rated += entries.filter(e => e.play.rate !== null).length;
+      const rest = entries.length - bets.length - checks.length;
+      card.firstChild.append(el('span', 'counts', !flag ? `${entries.length} plays, no picks`
+        : [`${bets.length} bet${bets.length === 1 ? '' : 's'}`, `${checks.length} to check`, `${rest} more`].join(' · ')));
+      card.append(cheatSheet(entries, flag));
     }
     if (lines && !late) {
       const rows = HT.logRows(g, box, ss, rl, lines, shown, today, near, etStamp(), LOCAL ? 'mac' : 'phone');
-      if (!addToLog(today, scanAt, rows)) card.append(el('div', 'notice bad', "Couldn't save these lines to the log: this browser's storage is full or blocked."));
+      if (!addToLog(today, scanAt, rows)) out.append(el('div', 'notice bad', "Couldn't save these lines to the log: this browser's storage is full or blocked."));
     }
     out.append(card);
-    drawBest(bestCard, best, rated, failed, true);
+    drawShortlist(shortCard, short, true);
   }
-  drawBest(bestCard, best, rated, failed, false);
+  drawShortlist(shortCard, short, false);
+  if (toScan.length && !guideSeen) { guideSeen = true; $('guide').open = false; }   // out of the way once there are results
   if (LOCAL && readLog().some(e => !e.sent)) {
     try { logged = await saveLocalLog(); } catch (e) { logError = e.message; }
   }
